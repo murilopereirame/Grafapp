@@ -58,9 +58,7 @@ jobs:
     runs-on: ${{ fromJSON(needs.pick-mac.outputs.runner) }}
     steps:
       - uses: actions/checkout@v5
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: "^26.0"
+      - run: scripts/use-xcode.sh 27
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -69,7 +67,9 @@ jobs:
       - run: npx expo prebuild --platform ios --no-install
       - name: Install pods
         working-directory: ios
-        run: pod install
+        run: |
+          command -v pod > /dev/null || { echo "::error::CocoaPods is missing. Run: brew install cocoapods"; exit 1; }
+          pod install
       - name: Build
         run: |
           set -o pipefail

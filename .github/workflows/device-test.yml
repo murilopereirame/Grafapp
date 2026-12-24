@@ -33,9 +33,7 @@ jobs:
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: "^26.0"
+      - run: scripts/use-xcode.sh 27
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -44,10 +42,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: curl -fsSL https://get.maestro.mobile.dev | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      # Kept in the job's own folder, because Maestro's installer edits the shell settings of whoever runs it.
+      - name: Install Maestro
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -qo "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npx expo prebuild --platform ios --no-install
-      - run: pod install
+      - run: |
+          command -v pod > /dev/null || { echo "::error::CocoaPods is missing. Run: brew install cocoapods"; exit 1; }
+          pod install
         working-directory: ios
       - name: Build
         run: |
@@ -60,13 +65,14 @@ jobs:
           runtime=$(xcrun simctl list runtimes --json | python3 -c '
           import json, sys
           ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          if not ios: sys.exit("::error::No iOS simulator is installed. Run: xcodebuild -downloadPlatform iOS")
           print(max(ios, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
           failed=0
           for kind in iPhone iPad; do
             type=$(xcrun simctl list runtimes --json | RUNTIME=$runtime KIND=$kind python3 -c '
-          import json, os, sys
+          import json, os, re, sys
           runtime = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == os.environ["RUNTIME"])
-          print([t["identifier"] for t in runtime["supportedDeviceTypes"] if t["productFamily"] == os.environ["KIND"]][-1])')
+          print([t["identifier"] for t in runtime["supportedDeviceTypes"] if re.match(r"iPhone \d+ Pro$|iPad Pro 11", t["name"]) and t["productFamily"] == os.environ["KIND"]][-1])')
             # A new simulator each time, so that nobody's own simulators are changed.
             device=$(xcrun simctl create "Grafapp test $kind" "$type" "$runtime")
             xcrun simctl bootstatus "$device" -b > /dev/null
@@ -99,7 +105,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - run: curl -fsSL https://get.maestro.mobile.dev | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - name: Install Maestro
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -qo "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       - run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon

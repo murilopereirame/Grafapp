@@ -30,7 +30,7 @@ jobs:
           MINE: ${{ github.event_name == 'pull_request' && (github.event.pull_request.user.login == 'murilopereirame' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name != 'pull_request' && github.actor == 'murilopereirame') }}
           GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
         run: |
-          runner='"macos-26"'
+          runner='"xcode-27"' # GitHub's macOS 27 image
           if [ "$MINE" != true ]; then
             echo "Not started by the owner, so this uses GitHub's Macs."
           elif [ -z "$GH_TOKEN" ]; then
