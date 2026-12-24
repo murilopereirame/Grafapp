@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Grafapp",
+    "slug": "grafapp",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "grafapp",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.grafapp.app",
+      "supportsTablet": true,
+      "icon": "./assets/images/icon.png",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Grafapp connects to Grafana servers on your network.",
+        "NSAppTransportSecurity": { "NSAllowsArbitraryLoads": true }
+      }
+    },
+    "android": {
+      "package": "com.grafapp.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1B1D22",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      }
+    },
+    "web": { "output": "single", "favicon": "./assets/images/favicon.png" },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-background-task",
+      ["expo-splash-screen", { "backgroundColor": "#F3F4F7", "image": "./assets/images/splash-icon.png", "imageWidth": 96, "dark": { "backgroundColor": "#111217", "image": "./assets/images/splash-icon.png" } }],
+      ["expo-build-properties", { "android": { "usesCleartextTraffic": true } }]
+    ],
+    "experiments": { "typedRoutes": true, "reactCompiler": true }
+  }
+}
