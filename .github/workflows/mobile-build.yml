@@ -20,6 +20,11 @@ env:
   EXPO_NO_TELEMETRY: "1"
 
 jobs:
+  pick-mac:
+    uses: ./.github/workflows/pick-mac.yml
+    secrets:
+      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
   android:
     name: Android APK
     runs-on: ubuntu-latest
@@ -49,7 +54,8 @@ jobs:
 
   ios:
     name: iOS IPA for sideloading
-    runs-on: macos-26
+    needs: pick-mac
+    runs-on: ${{ fromJSON(needs.pick-mac.outputs.runner) }}
     steps:
       - uses: actions/checkout@v5
       - uses: maxim-lobanov/setup-xcode@v1

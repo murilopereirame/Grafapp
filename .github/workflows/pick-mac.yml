@@ -1,0 +1,46 @@
+name: Pick a Mac
+
+# Uses an idle self-hosted Mac when there is one, and a GitHub-hosted Mac otherwise. GitHub can't say
+# up front whether its own Macs have room, so this checks for a self-hosted one first.
+#
+# Needs a repository secret RUNNER_ADMIN_TOKEN: a fine-grained token for this repository with
+# "Administration: read". Without it, everything runs on GitHub's Macs.
+on:
+  workflow_call:
+    secrets:
+      RUNNER_ADMIN_TOKEN:
+        required: false
+    outputs:
+      runner:
+        description: Value for runs-on, as JSON
+        value: ${{ jobs.pick.outputs.runner }}
+
+permissions: {}
+
+jobs:
+  pick:
+    name: Pick
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          # This repository is public, so only the owner's own runs may use the self-hosted Mac.
+          MINE: ${{ github.event_name == 'pull_request' && (github.event.pull_request.user.login == 'murilopereirame' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name != 'pull_request' && github.actor == 'murilopereirame') }}
+          GH_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+        run: |
+          runner='"macos-26"'
+          if [ "$MINE" != true ]; then
+            echo "Not started by the owner, so this uses GitHub's Macs."
+          elif [ -z "$GH_TOKEN" ]; then
+            echo "::notice::RUNNER_ADMIN_TOKEN isn't set, so this uses GitHub's Macs."
+          elif ! idle=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '
+              [.runners[] | select(.status == "online" and (.busy | not))
+                | select([.labels[].name] | contains(["self-hosted", "macOS", "ARM64"]))] | length'); then
+            echo "::warning::Couldn't list the self-hosted runners, so this uses GitHub's Macs."
+          elif [ "$idle" -gt 0 ]; then
+            runner='["self-hosted","macOS","ARM64"]'
+          fi
+          echo "Runner: $runner"
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"

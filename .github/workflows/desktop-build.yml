@@ -20,16 +20,22 @@ env:
   EXPO_NO_TELEMETRY: "1"
 
 jobs:
+  pick-mac:
+    uses: ./.github/workflows/pick-mac.yml
+    secrets:
+      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
   build:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    needs: pick-mac
+    runs-on: ${{ matrix.id == 'macos' && fromJSON(needs.pick-mac.outputs.runner) || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - { name: Windows, id: windows, os: windows-latest, flag: --win }
           - { name: Linux, id: linux, os: ubuntu-latest, flag: --linux }
-          - { name: macOS, id: macos, os: macos-latest, flag: --mac }
+          - { name: macOS, id: macos, flag: --mac }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -21,9 +21,15 @@ env:
   MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
 
 jobs:
+  pick-mac:
+    uses: ./.github/workflows/pick-mac.yml
+    secrets:
+      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
   ios:
     name: iPhone and iPad
-    runs-on: macos-26
+    needs: pick-mac
+    runs-on: ${{ fromJSON(needs.pick-mac.outputs.runner) }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
@@ -51,17 +57,23 @@ jobs:
             || { grep -nE "error:" xcodebuild.log | tail -40; exit 1; }
       - name: Tour
         run: |
+          runtime=$(xcrun simctl list runtimes --json | python3 -c '
+          import json, sys
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          print(max(ios, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
           failed=0
           for kind in iPhone iPad; do
-            device=$(xcrun simctl list devices available --json | KIND=$kind python3 -c '
+            type=$(xcrun simctl list runtimes --json | RUNTIME=$runtime KIND=$kind python3 -c '
           import json, os, sys
-          runtimes = json.load(sys.stdin)["devices"]
-          newest = sorted((r for r in runtimes if ".iOS-" in r), key=lambda r: [int(n) for n in r.split("iOS-")[1].split("-")], reverse=True)
-          print(next(d["udid"] for r in newest for d in runtimes[r] if d["name"].startswith(os.environ["KIND"])))')
+          runtime = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == os.environ["RUNTIME"])
+          print([t["identifier"] for t in runtime["supportedDeviceTypes"] if t["productFamily"] == os.environ["KIND"]][-1])')
+            # A new simulator each time, so that nobody's own simulators are changed.
+            device=$(xcrun simctl create "Grafapp test $kind" "$type" "$runtime")
             xcrun simctl bootstatus "$device" -b > /dev/null
             xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/Grafapp.app
-            scripts/device-test.sh localhost "results/$kind" || failed=1
+            scripts/device-test.sh "$device" localhost "results/$kind" || failed=1
             xcrun simctl shutdown "$device"
+            xcrun simctl delete "$device"
           done
           exit $failed
       - if: always()
@@ -103,7 +115,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: adb install android/app/build/outputs/apk/release/app-release.apk && scripts/device-test.sh 10.0.2.2 results
+          script: adb install android/app/build/outputs/apk/release/app-release.apk && scripts/device-test.sh emulator-5554 10.0.2.2 results
       - if: always()
         run: scripts/print-screenshots.sh results android
       - uses: actions/upload-artifact@v4
