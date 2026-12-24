@@ -117,7 +117,7 @@ jobs:
           disable-animations: true
           script: adb install android/app/build/outputs/apk/release/app-release.apk && scripts/device-test.sh emulator-5554 10.0.2.2 results
       - if: always()
-        run: scripts/print-screenshots.sh results android
+        run: sudo apt-get install -y imagemagick >/dev/null; scripts/print-screenshots.sh results android
       - uses: actions/upload-artifact@v4
         if: always()
         with:
