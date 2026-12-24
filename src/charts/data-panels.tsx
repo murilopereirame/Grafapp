@@ -49,13 +49,13 @@ export function Table({ frames, width, height }: { frames: Frame[]; width: numbe
   return (
     <View style={{ width, height }}>
       {tabs && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: 28 }} contentContainerStyle={{ gap: 14 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: 28 }} contentContainerStyle={{ gap: 14 }}>
           {frames.slice(0, 30).map((f, i) => (
             <Text key={i} variant="label" muted={i !== selected} onPress={() => setSelected(i)} accessibilityRole="tab">{f.name ?? f.refId ?? `Table ${i + 1}`}</Text>
           ))}
         </ScrollView>
       )}
-      <ScrollView horizontal nestedScrollEnabled style={{ flex: 1 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled style={{ flex: 1 }}>
         <View>
           <View style={[styles.tableRow, { borderBottomColor: theme.border }]}>
             {fields.map((f, i) => (
