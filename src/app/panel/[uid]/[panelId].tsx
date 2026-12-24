@@ -17,7 +17,9 @@ import { useDashboard, usePanelData } from '@/lib/queries';
 import { DEFAULT_RANGE } from '@/store/cards';
 import { useClient } from '@/store/connections';
 import { Button, Loading, Message, Text } from '@/ui/basics';
-import { radius, useTheme } from '@/ui/theme';
+import { isWeb, radius, useTheme } from '@/ui/theme';
+
+const ADD = isWeb ? 'Add to a view' : 'Add to a view or widget';
 
 type Params = { uid: string; panelId: string; connection?: string; from?: string; to?: string; vars?: string };
 
@@ -65,7 +67,7 @@ function PanelDetail({ dashboard, panel, connectionId, params }: { dashboard: Da
       <ScreenHeader title={title} actions={[
         { icon: 'refresh', label: 'Refresh', onPress: () => void refetch() },
         { icon: 'open', label: 'Open in Grafana', onPress: () => openLink(client.webUrl(`/d/${dashboard.uid}?viewPanel=${panel.id}`)) },
-        { icon: 'add', label: 'Add to a view or widget', onPress: () => setAdding(true) },
+        { icon: 'add', label: ADD, onPress: () => setAdding(true) },
       ]} />
       <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingBottom: 40 }}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
@@ -81,7 +83,7 @@ function PanelDetail({ dashboard, panel, connectionId, params }: { dashboard: Da
           {!!data?.errors.length && data.frames.length > 0 && <Text variant="label" style={{ color: theme.danger }}>{data.errors.join('\n')}</Text>}
           {!!data?.skippedTransformations.length && <Text variant="label" muted>{`This panel uses transformations the app doesn't support (${data.skippedTransformations.join(', ')}), so numbers may differ from Grafana.`}</Text>}
           {!!panel.description && <Text muted>{panel.description}</Text>}
-          <View style={{ flexDirection: 'row' }}><Button label="Add to a view or widget" icon="add" onPress={() => setAdding(true)} /></View>
+          <View style={{ flexDirection: 'row' }}><Button label={ADD} icon="add" onPress={() => setAdding(true)} /></View>
           {!isTable && !!data?.frames.length && (
             <View style={{ backgroundColor: theme.card, borderRadius: radius.card, padding: 16, gap: 8 }}>
               <Text variant="heading">Data</Text>

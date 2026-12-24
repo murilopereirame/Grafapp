@@ -1,5 +1,7 @@
 // Seeds a throwaway Grafana with a TestData source and a demo dashboard, and prints a
 // Viewer service account token. Usage: node scripts/seed-grafana.mjs http://localhost:3000 admin admin
+import { Buffer } from 'node:buffer';
+
 const [base = 'http://localhost:3000', user = 'admin', pass = 'admin'] = process.argv.slice(2);
 const headers = {
   'Content-Type': 'application/json',

@@ -63,7 +63,7 @@ export function CardsScreen({ id }: { id: string }) {
             layout={(width) => layoutCards(view.cards, width)}
             refreshing={refreshing}
             onRefresh={() => void refresh()}
-            header={<View style={{ height: 8 }} />}
+            header={() => <View style={{ height: 8 }} />}
             render={({ item, width, height }, visible) => <CardTile card={item} width={width} height={height} visible={visible} toolbar={editing ? toolbar(item) : undefined} />}
             footer={editing && (
               <View style={{ alignItems: 'center', gap: 12, padding: 24 }}>

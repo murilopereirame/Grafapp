@@ -1,0 +1,47 @@
+diff --git a/node_modules/expo-widgets/ios/WidgetsStorage.swift b/node_modules/expo-widgets/ios/WidgetsStorage.swift
+index 86f9d6c..ee43fc0 100644
+--- a/node_modules/expo-widgets/ios/WidgetsStorage.swift
++++ b/node_modules/expo-widgets/ios/WidgetsStorage.swift
+@@ -1,5 +1,7 @@
++import Foundation
++
+ public enum WidgetsStorage {
+-  public static var appGroupIdentifier: String? = Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String
++  public static var appGroupIdentifier: String? = resolveAppGroupIdentifier()
+   static let defaults = UserDefaults(suiteName: appGroupIdentifier)
+ 
+   static func set(_ value: [String: Any], forKey key: String) {
+@@ -55,4 +57,33 @@ public enum WidgetsStorage {
+ 
+     defaults.removeObject(forKey: key)
+   }
++
++  /// Sideloading tools re-sign the app with a renamed app group, such as `group.example.TEAMID`.
++  /// This picks the first group that the app and its widgets were actually signed with.
++  private static func resolveAppGroupIdentifier() -> String? {
++    let configured = Bundle.main.object(forInfoDictionaryKey: "ExpoWidgetsAppGroupIdentifier") as? String
++    let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
++    let candidates = [configured].compactMap { $0 } + (renamed + provisionedAppGroups()).sorted { first, second in
++      // The group made for this app goes before any other group in the profile.
++      let base = configured ?? ""
++      return first.hasPrefix(base) && !second.hasPrefix(base)
++    }
++    return candidates.first {
++      FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
++    } ?? configured
++  }
++
++  private static func provisionedAppGroups() -> [String] {
++    guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
++          let data = try? Data(contentsOf: url),
++          let start = data.range(of: Data("<?xml".utf8)),
++          let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
++          let profile = try? PropertyListSerialization.propertyList(
++            from: data.subdata(in: start.lowerBound..<end.upperBound), options: [], format: nil
++          ) as? [String: Any],
++          let entitlements = profile["Entitlements"] as? [String: Any] else {
++      return []
++    }
++    return entitlements["com.apple.security.application-groups"] as? [String] ?? []
++  }
+ }

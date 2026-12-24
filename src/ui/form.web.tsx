@@ -12,7 +12,7 @@ export function Form({ children }: { children: ReactNode }) {
   return <ScrollView style={{ flex: 1, backgroundColor: theme.background }} contentContainerStyle={styles.form}>{children}</ScrollView>;
 }
 
-export function Section({ title, footer, children }: SectionProps) {
+export function Section({ title, footer, problem, children }: SectionProps) {
   const theme = useTheme();
   const rows = Children.toArray(children);
   return (
@@ -21,6 +21,7 @@ export function Section({ title, footer, children }: SectionProps) {
       <View style={[styles.group, { backgroundColor: theme.card, borderColor: theme.border }]}>
         {rows.map((row, i) => <View key={i} style={i > 0 && { borderTopWidth: 1, borderTopColor: theme.border }}>{row}</View>)}
       </View>
+      {problem && <Text variant="label" role="alert" style={{ color: theme.danger, lineHeight: 19 }}>{problem}</Text>}
       {footer && <Text variant="label" muted style={{ fontWeight: '400', lineHeight: 19 }}>{footer}</Text>}
     </View>
   );

@@ -1,3 +1,5 @@
+import '@/global.css';
+
 import { AppRoot } from '@/components/app-root';
 import { DesktopFrame } from '@/components/desktop-frame';
 import { RootStack } from '@/components/root-stack';

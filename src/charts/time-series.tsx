@@ -9,7 +9,7 @@ import { reduceField, reducerLabel } from '@/grafana/reduce';
 import { formatAxisTime, formatDateTime } from '@/grafana/time';
 import type { Field, Frame, Panel } from '@/grafana/types';
 import { Text } from '@/ui/basics';
-import { useTheme } from '@/ui/theme';
+import { isWeb, useTheme } from '@/ui/theme';
 
 import { nearestIndex, niceScale, type Scale, timeTicks } from './scale';
 
@@ -133,6 +133,9 @@ function segments(line: PlotLine, x: (t: number) => number, y: (v: number) => nu
   return result;
 }
 
+/** Browsers draw SVG text in a serif font unless told otherwise. */
+const LABEL_FONT = isWeb ? 'system-ui, sans-serif' : undefined;
+
 export interface TimeSeriesProps {
   frames: Frame[];
   panel: Panel;
@@ -205,14 +208,14 @@ export function TimeSeries({ frames, panel, from, to, width, height, touch, deta
             return (
               <G key={`${axis}-${i}`}>
                 {(axis === 0 || !scales[0]) && <Line x1={area.left} x2={area.right} y1={y} y2={y} stroke={theme.chart.grid} strokeWidth={1} />}
-                <SvgText x={axis === 0 ? area.left - 6 : area.right + 6} y={y + 3.5} fontSize={10} fill={theme.chart.label} textAnchor={axis === 0 ? 'end' : 'start'}>{labels[axis][i]}</SvgText>
+                <SvgText x={axis === 0 ? area.left - 6 : area.right + 6} y={y + 3.5} fontSize={10} fontFamily={LABEL_FONT} fill={theme.chart.label} textAnchor={axis === 0 ? 'end' : 'start'}>{labels[axis][i]}</SvgText>
               </G>
             );
           }))}
           {timeTicks(from, to, Math.max(2, Math.floor((area.right - area.left) / 80))).map((t) => {
             const at = x(t);
             if (at < area.left + 14 || at > area.right - 10) return null;
-            return <SvgText key={t} x={at} y={plotHeight - 5} fontSize={10} fill={theme.chart.label} textAnchor="middle">{formatAxisTime(t, to - from)}</SvgText>;
+            return <SvgText key={t} x={at} y={plotHeight - 5} fontSize={10} fontFamily={LABEL_FONT} fill={theme.chart.label} textAnchor="middle">{formatAxisTime(t, to - from)}</SvgText>;
           })}
           {shown.map((line) => <LineShape key={line.id} line={line} x={x} y={yFor(line.axis)} width={area.right - area.left} from={from} to={to} surface={theme.chart.surface} />)}
           {thresholds.map((t, i) => {

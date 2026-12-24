@@ -53,9 +53,9 @@ export default function ConnectScreen() {
       setBusy(false);
     }
   };
-  const remove = () => confirmDelete(`Remove “${existing!.name}”?`, 'Its cards are removed from your views and widgets. Nothing changes in Grafana.', 'Remove', () => {
-    void useConnections.getState().remove(existing!.id).then(() => {
-      useViews.getState().forgetConnection(existing!.id);
+  const remove = (target: Connection) => confirmDelete(`Remove “${target.name}”?`, 'Its cards are removed from your views and widgets. Nothing changes in Grafana.', 'Remove', () => {
+    void useConnections.getState().remove(target.id).then(() => {
+      useViews.getState().forgetConnection(target.id);
       if (router.canGoBack()) router.back();
       else router.replace('/settings');
     });
@@ -78,13 +78,13 @@ export default function ConnectScreen() {
           {basic && <Field label="Password" value={password} onChange={setPassword} secure />}
           {basic && <Field label="Organization ID (optional)" value={org} onChange={setOrg} keyboard="plain" />}
         </Section>
-        <Section title="Name (optional)" footer={problem || undefined}>
+        <Section title="Name (optional)">
           <Field label="Shown in the app" value={name} onChange={setName} />
         </Section>
-        <Section>
+        <Section problem={problem || undefined}>
           <Action label={busy ? 'Checking the connection' : existing ? 'Save' : 'Connect'} disabled={busy || !complete} onPress={() => void save()} />
         </Section>
-        {existing && <Section><Action label="Remove connection" destructive onPress={remove} /></Section>}
+        {existing && <Section><Action label="Remove connection" destructive onPress={() => remove(existing)} /></Section>}
       </Form>
     </>
   );

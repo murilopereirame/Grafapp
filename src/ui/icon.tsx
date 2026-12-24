@@ -1,6 +1,8 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import type { ColorValue } from 'react-native';
 
+import { useTheme } from './theme';
+
 type Names = Exclude<SymbolViewProps['name'], string>;
 
 export const symbols = {
@@ -36,5 +38,6 @@ export const symbols = {
 export type IconName = keyof typeof symbols;
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: ColorValue }) {
-  return <SymbolView name={symbols[name]} size={size} tintColor={color} style={{ width: size, height: size }} />;
+  const theme = useTheme();
+  return <SymbolView name={symbols[name]} size={size} tintColor={color ?? theme.text} style={{ width: size, height: size }} />;
 }

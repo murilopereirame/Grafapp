@@ -40,3 +40,6 @@ example
 # generated native folders
 /ios
 /android
+
+# web build that the desktop app wraps
+/desktop/web

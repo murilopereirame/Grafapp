@@ -49,7 +49,7 @@ export function Table({ frames, width, height }: { frames: Frame[]; width: numbe
   return (
     <View style={{ width, height }}>
       {tabs && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: 28 }} contentContainerStyle={{ gap: 14 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: 28 }} contentContainerStyle={{ gap: 14 }}>
           {frames.slice(0, 30).map((f, i) => (
             <Text key={i} variant="label" muted={i !== selected} onPress={() => setSelected(i)} accessibilityRole="tab">{f.name ?? f.refId ?? `Table ${i + 1}`}</Text>
           ))}
@@ -284,11 +284,12 @@ export function RichText({ content, mode, width, height }: { content: string; mo
   const theme = useTheme();
   const source = mode === 'html' || /<\w+[^>]*>/.test(content) ? stripHtml(content) : content;
   const blocks = source.replace(/\r/g, '').split('\n');
-  let fenced = false;
+  const fences = blocks.map((line) => /^\s*```/.test(line));
   return (
     <ScrollView style={{ width, height }} nestedScrollEnabled contentContainerStyle={{ gap: 4 }}>
       {blocks.map((line, i): ReactNode => {
-        if (/^\s*```/.test(line)) { fenced = !fenced; return null; }
+        if (fences[i]) return null;
+        const fenced = fences.slice(0, i).filter(Boolean).length % 2 === 1;
         if (fenced || mode === 'code') return <Text key={i} style={{ fontFamily: MONO, fontSize: 12 }}>{line}</Text>;
         if (!line.trim()) return <View key={i} style={{ height: 4 }} />;
         const heading = /^(#{1,6})\s+(.*)/.exec(line);

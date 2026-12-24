@@ -59,6 +59,8 @@ export interface InterpolateContext {
   variables: Variables;
   definitions?: DashboardVariable[];
   dsType?: string;
+  /** Used when the text doesn't name a format. Defaults to what the data source expects. */
+  format?: string;
 }
 
 /** Replaces `$var`, `${var:format}`, and `[[var]]`. Unknown names, such as `$__interval`, are left alone. */
@@ -69,7 +71,8 @@ export function interpolate(text: string, ctx: InterpolateContext): string {
     const values = ctx.variables[name];
     if (!values) return match;
     const definition = ctx.definitions?.find((d) => d.name === name);
-    const format: string = squareFormat ?? bracedFormat ?? defaultFormat(ctx.dsType, definition);
+    const format: string = squareFormat ?? bracedFormat ?? ctx.format ?? defaultFormat(ctx.dsType, definition);
+    if (format === 'text') return values.includes(ALL) ? 'All' : values.join(' + ');
 
     if (values.includes(ALL)) {
       if (definition?.allValue) return definition.allValue;
@@ -78,7 +81,7 @@ export function interpolate(text: string, ctx: InterpolateContext): string {
       return ctx.dsType && /prometheus|loki|influx/.test(ctx.dsType) ? '.*' : '*';
     }
     if (values.length === 0) return '';
-    return formatValues(values, format === 'text' ? 'raw' : format, name);
+    return formatValues(values, format, name);
   });
 }
 

@@ -14,12 +14,13 @@ export function Form({ children }: { children: ReactNode }) {
   );
 }
 
-export function Section({ title, footer, children }: SectionProps) {
+export function Section({ title, footer, problem, children }: SectionProps) {
   const colors = useMaterialColors();
   return (
     <Column modifiers={[fillMaxWidth()]}>
       {title ? <Column modifiers={[padding(16, 0, 16, 8)]}><Text color={colors.primary} style={{ typography: 'titleSmall' }}>{title}</Text></Column> : null}
       <Column verticalArrangement={{ spacedBy: 2 }} modifiers={[fillMaxWidth(), clip(Shapes.RoundedCorner(20))]}>{children}</Column>
+      {problem ? <Column modifiers={[padding(16, 8, 16, 0)]}><Text color={colors.error} style={{ typography: 'bodySmall' }}>{problem}</Text></Column> : null}
       {footer ? <Column modifiers={[padding(16, 8, 16, 0)]}><Text color={colors.onSurfaceVariant} style={{ typography: 'bodySmall' }}>{footer}</Text></Column> : null}
     </Column>
   );

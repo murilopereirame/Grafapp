@@ -1,6 +1,6 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
 import { openLink } from '@/charts/data-panels';
 import { Canvas } from '@/components/canvas';
@@ -63,12 +63,12 @@ function DashboardView({ dashboard, connectionId }: { dashboard: Dashboard; conn
         layout={(width) => layoutPanels(panels, width)}
         refreshing={refreshing}
         onRefresh={() => void refresh()}
-        header={
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+        header={(inset) => (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.filters, { paddingHorizontal: inset }]}>
             <RangePicker range={range} onChange={setRange} />
             <VariableChips connectionId={connectionId} definitions={definitions} variables={variables} range={range} onChange={setVariables} />
           </ScrollView>
-        }
+        )}
         render={({ item, width, height }, visible) => item.type === 'row' ? (
           <Pressable onPress={() => toggleRow(item.id)} accessibilityRole="button" accessibilityState={{ expanded: !item.collapsed }} style={[styles.row, { height }]}>
             <Icon name={item.collapsed ? 'forward' : 'down'} size={18} />
@@ -82,6 +82,6 @@ function DashboardView({ dashboard, connectionId }: { dashboard: Dashboard; conn
 }
 
 const styles = StyleSheet.create({
-  filters: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  filters: { gap: 8, paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 });

@@ -20,8 +20,7 @@ const repeatValues = (name: string, dashboard: Dashboard, variables: Variables):
 };
 
 export const panelTitle = (panel: Panel, dashboard: Dashboard, variables: Variables): string =>
-  interpolate(panel.title ?? '', { variables: { ...variables, ...panel.scopedVars }, definitions: dashboard.templating?.list, dsType: undefined })
-    .replace(/^\{(.*)\}$/, '$1');
+  interpolate(panel.title ?? '', { variables: { ...variables, ...panel.scopedVars }, definitions: dashboard.templating?.list, format: 'text' });
 
 /** A dashboard's panels in reading order, with repeats expanded and collapsed rows folded away. */
 export function flattenPanels(dashboard: Dashboard, variables: Variables, open: ReadonlySet<number> = new Set()): Panel[] {

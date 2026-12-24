@@ -44,7 +44,7 @@ function resolvePanelRange(panel: Panel, range: TimeRange): { from: number; to: 
 }
 
 export async function runPanel(request: PanelRequest, depth = 0): Promise<PanelData> {
-  const { client, dashboard, panel, range } = request;
+  const { dashboard, panel, range } = request;
   const { from, to } = resolvePanelRange(panel, range);
   const empty: PanelData = { frames: [], from, to, errors: [], skippedTransformations: [] };
   if (STATIC_PANELS.has(panel.type)) return empty;

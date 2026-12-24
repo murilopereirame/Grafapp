@@ -8,7 +8,8 @@ interface CanvasProps<T> {
   layout: (width: number) => { placed: Placed<T>[]; height: number };
   /** `visible` turns false for tiles far off screen, which shouldn't run queries yet. */
   render: (placed: Placed<T>, visible: boolean) => ReactNode;
-  header?: ReactNode;
+  /** Gets the margin at the sides, so that filters line up with the tiles. */
+  header?: (inset: number) => ReactNode;
   footer?: ReactNode;
   refreshing: boolean;
   onRefresh: () => void;
@@ -42,7 +43,7 @@ export function Canvas<T>({ layout, render, header, footer, refreshing, onRefres
       }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       contentContainerStyle={{ paddingBottom: 40 }}>
-      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>{header}</View>
+      <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>{header?.(inset)}</View>
       <View style={{ height, marginHorizontal: inset }}>
         {placed.map((p) => {
           const top = p.y + headerHeight;

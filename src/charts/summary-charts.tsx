@@ -1,8 +1,7 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { contrastText, resolveColor } from '@/grafana/colors';
-import { CLASSIC_PALETTE } from '@/grafana/colors';
+import { CLASSIC_PALETTE, contrastText, resolveColor } from '@/grafana/colors';
 import { downsample, summarize, type SummaryItem } from '@/grafana/summary';
 import type { Frame, Panel } from '@/grafana/types';
 import { Text } from '@/ui/basics';
@@ -31,7 +30,7 @@ export function Sparkline({ values, color, width, height, fill = true }: { value
 }
 
 /** The largest font size at which `text` fits the box. */
-const fit = (text: string, width: number, height: number, max = 56) => Math.max(12, Math.min(max, height, (width / Math.max(text.length, 1)) * 1.75));
+const fit = (text: string, width: number, height: number, max = 56) => Math.max(12, Math.min(max, height, (width / Math.max(text.length, 1)) * 1.55));
 
 export function Stat({ frames, panel, width, height }: Props) {
   const theme = useTheme();

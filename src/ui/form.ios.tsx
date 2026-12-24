@@ -11,8 +11,9 @@ export function Form({ children }: { children: ReactNode }) {
   return <Host style={{ flex: 1 }}><SwiftForm>{children}</SwiftForm></Host>;
 }
 
-export function Section({ title, footer, children }: SectionProps) {
-  return <SwiftSection title={title} footer={footer ? <Text>{footer}</Text> : undefined}>{children}</SwiftSection>;
+export function Section({ title, footer, problem, children }: SectionProps) {
+  const note = problem ? <Text modifiers={[foregroundStyle('red')]}>{problem}</Text> : footer ? <Text>{footer}</Text> : undefined;
+  return <SwiftSection title={title} footer={note}>{children}</SwiftSection>;
 }
 
 export function Field({ label, value, onChange, secure, keyboard }: FieldProps) {

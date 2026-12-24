@@ -44,7 +44,7 @@ export default function AlertsScreen() {
   const open = (rule: AlertRule) => {
     if (rule.dashboardUid && rule.panelId !== undefined) router.push({ pathname: '/panel/[uid]/[panelId]', params: { uid: rule.dashboardUid, panelId: String(rule.panelId), connection: connectionId! } });
     else if (rule.dashboardUid) router.push({ pathname: '/dashboard/[uid]', params: { uid: rule.dashboardUid, connection: connectionId! } });
-    else openLink(client!.webUrl(`/alerting/grafana/${rule.uid}/view`));
+    else if (client) openLink(client.webUrl(`/alerting/grafana/${rule.uid}/view`));
   };
   const detail = (rule: AlertRule) => {
     const since = rule.activeAt ? new Date(rule.activeAt).getTime() : NaN;
