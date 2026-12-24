@@ -79,7 +79,7 @@ The [simulator tests](../../actions/workflows/device-test.yml) tour the app on a
 
 ### Building on your own Mac
 
-The macOS jobs run on GitHub's macOS 27 image with Xcode 27. They use a self-hosted Mac instead when one is online and idle, for the repository owner's runs only. This needs:
+The macOS jobs run on GitHub's macOS 27 image with Xcode 27. They use a self-hosted Mac instead when one is online, for the repository owner's runs only. This needs:
 
 - An Apple silicon Mac [registered as a runner](../../settings/actions/runners/new) for this repository, with Xcode 27, its iOS simulator (`xcodebuild -downloadPlatform iOS`), and CocoaPods (`brew install cocoapods`).
 - A repository secret `RUNNER_ADMIN_TOKEN`: a fine-grained token for this repository with "Administration: read".

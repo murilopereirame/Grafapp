@@ -1,7 +1,8 @@
 name: Pick a Mac
 
-# Uses an idle self-hosted Mac when there is one, and a GitHub-hosted Mac otherwise. GitHub can't say
-# up front whether its own Macs have room, so this checks for a self-hosted one first.
+# Uses a self-hosted Mac when one is online, and a GitHub-hosted Mac otherwise. GitHub can't say up
+# front whether its own Macs have room, and it cancels jobs that wait 15 minutes for one. So a busy
+# self-hosted Mac is still the safer choice: the jobs wait for each other there.
 #
 # Needs a repository secret RUNNER_ADMIN_TOKEN: a fine-grained token for this repository with
 # "Administration: read". Without it, everything runs on GitHub's Macs.
@@ -35,11 +36,11 @@ jobs:
             echo "Not started by the owner, so this uses GitHub's Macs."
           elif [ -z "$GH_TOKEN" ]; then
             echo "::notice::RUNNER_ADMIN_TOKEN isn't set, so this uses GitHub's Macs."
-          elif ! idle=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '
-              [.runners[] | select(.status == "online" and (.busy | not))
+          elif ! online=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners?per_page=100" --jq '
+              [.runners[] | select(.status == "online")
                 | select([.labels[].name] | contains(["self-hosted", "macOS", "ARM64"]))] | length'); then
             echo "::warning::Couldn't list the self-hosted runners, so this uses GitHub's Macs."
-          elif [ "$idle" -gt 0 ]; then
+          elif [ "$online" -gt 0 ]; then
             runner='["self-hosted","macOS","ARM64"]'
           fi
           echo "Runner: $runner"

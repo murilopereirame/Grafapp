@@ -18,9 +18,9 @@ export function ScreenHeader({ title, actions = [], sheet }: { title: string; ac
     return (
       <>
         <Stack.Screen options={{ title }} />
-        {sheet && router.canGoBack() && (
+        {sheet && (
           <Stack.Toolbar placement="left">
-            <Stack.Toolbar.Button icon={symbols.close.ios} accessibilityLabel="Close" onPress={() => router.back()} />
+            <Stack.Toolbar.Button icon={symbols.close.ios} accessibilityLabel="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
           </Stack.Toolbar>
         )}
         <Stack.Toolbar placement="right">

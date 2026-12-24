@@ -12,8 +12,12 @@ export function Form({ children }: { children: ReactNode }) {
 }
 
 export function Section({ title, footer, problem, children }: SectionProps) {
-  const note = problem ? <Text modifiers={[foregroundStyle('red')]}>{problem}</Text> : footer ? <Text>{footer}</Text> : undefined;
-  return <SwiftSection title={title} footer={note}>{children}</SwiftSection>;
+  return (
+    <SwiftSection title={title} footer={footer ? <Text>{footer}</Text> : undefined}>
+      {children}
+      {problem ? <Text modifiers={[foregroundStyle('red')]}>{problem}</Text> : null}
+    </SwiftSection>
+  );
 }
 
 export function Field({ label, value, onChange, secure, keyboard }: FieldProps) {

@@ -12,7 +12,7 @@ export function ListRow({ title, detail, icon, iconColor, first, last, onPress, 
   const corners = { borderTopLeftRadius: first ? radius.card : 0, borderTopRightRadius: first ? radius.card : 0, borderBottomLeftRadius: last ? radius.card : 0, borderBottomRightRadius: last ? radius.card : 0 };
   return (
     <View style={[{ backgroundColor: theme.card, overflow: 'hidden', borderCurve: 'continuous' }, corners]}>
-      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} android_ripple={{ color: theme.fill }}
+      <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={detail ? `${title}, ${detail}` : title} android_ripple={{ color: theme.fill }}
         style={(s) => [styles.row, ((s as any).hovered || (s.pressed && Platform.OS === 'ios')) && { backgroundColor: theme.fill }]}>
         <Icon name={icon} size={22} color={iconColor ?? theme.accent} />
         <View style={{ flex: 1, gap: 2 }}>

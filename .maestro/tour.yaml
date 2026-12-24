@@ -42,6 +42,7 @@ appId: com.grafapp.app
 - tapOn:
     text: "Connect"
     retryTapIfNoChange: true
+- takeScreenshot: 03b-connecting
 - extendedWaitUntil:
     visible: "Make this screen yours"
     timeout: 30000
