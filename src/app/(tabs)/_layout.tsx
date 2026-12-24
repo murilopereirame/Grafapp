@@ -10,7 +10,7 @@ export default function TabsLayout() {
   const theme = useTheme();
   const firing = useAlertRules().data?.filter((r) => r.state === 'firing').length;
   return (
-    <NativeTabs sidebarAdaptable minimizeBehavior="onScrollDown" tintColor={theme.accent} backBehavior="initialRoute">
+    <NativeTabs sidebarAdaptable minimizeBehavior="onScrollDown" tintColor={theme.accent} indicatorColor={theme.accentSoft} backBehavior="initialRoute">
       {SECTIONS.map(({ name, title, icon }) => (
         <NativeTabs.Trigger key={name} name={name}>
           <NativeTabs.Trigger.Label>{title}</NativeTabs.Trigger.Label>

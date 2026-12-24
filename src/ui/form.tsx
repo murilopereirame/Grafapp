@@ -1,5 +1,5 @@
-import { Picker, TextInput } from '@expo/ui';
-import { Column, Host, LazyColumn, ListItem, Switch, Text, useMaterialColors } from '@expo/ui/jetpack-compose';
+import { TextInput } from '@expo/ui';
+import { Column, DropdownMenu, DropdownMenuItem, Host, Icon, LazyColumn, ListItem, Switch, Text, useMaterialColors } from '@expo/ui/jetpack-compose';
 import { clickable, clip, fillMaxWidth, padding, Shapes } from '@expo/ui/jetpack-compose/modifiers';
 import { type ReactNode, useState } from 'react';
 
@@ -50,13 +50,24 @@ export function Field({ label, value, onChange, secure, keyboard }: FieldProps) 
   );
 }
 
+/** The whole row opens the menu, with the current choice under its name, as in Android's own settings. */
 export function Choice({ label, value, options, onChange }: ChoiceProps) {
+  const colors = useMaterialColors();
+  const [open, setOpen] = useState(false);
   return (
-    <Row overline={label} headline={
-      <Picker selectedValue={value} onValueChange={onChange} accessibilityLabel={label}>
-        {options.map((o) => <Picker.Item key={o.value} label={o.label} value={o.value} />)}
-      </Picker>
-    } />
+    <DropdownMenu expanded={open} onDismissRequest={() => setOpen(false)} modifiers={[fillMaxWidth()]}>
+      <DropdownMenu.Trigger>
+        <Row headline={<Text>{label}</Text>} detail={options.find((o) => o.value === value)?.label} onPress={() => setOpen(true)}
+          trailing={<Icon source={require('../../assets/images/expand-more.xml')} tint={colors.onSurfaceVariant} size={24} />} />
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Items>
+        {options.map((o) => (
+          <DropdownMenuItem key={o.value} elementColors={o.value === value ? { textColor: colors.primary } : undefined} onClick={() => { setOpen(false); onChange(o.value); }}>
+            <DropdownMenuItem.Text><Text>{o.label}</Text></DropdownMenuItem.Text>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenu.Items>
+    </DropdownMenu>
   );
 }
 
