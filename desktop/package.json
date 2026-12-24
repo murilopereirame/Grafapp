@@ -1,0 +1,40 @@
+{
+  "name": "grafapp-desktop",
+  "productName": "Grafapp",
+  "version": "1.0.0",
+  "description": "Companion app for Grafana",
+  "homepage": "https://github.com/murilopereirame/Grafapp",
+  "author": { "name": "murilopereirame", "email": "murilopereirame@users.noreply.github.com" },
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --publish=never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.grafapp.desktop",
+    "productName": "Grafapp",
+    "artifactName": "Grafapp-${version}-${os}-${arch}.${ext}",
+    "directories": { "output": "dist" },
+    "files": ["main.cjs", "preload.cjs", "files.cjs", "web/**"],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": { "NSLocalNetworkUsageDescription": "Grafapp connects to Grafana servers on your network." },
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }]
+    },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }] },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "buildUniversalInstaller": false },
+    "linux": {
+      "category": "Utility",
+      "target": [{ "target": "AppImage", "arch": ["x64", "arm64"] }, { "target": "deb", "arch": ["x64", "arm64"] }]
+    }
+  }
+}

@@ -1,0 +1,126 @@
+name: Test on simulators
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["desktop/**", "**.md"]
+  pull_request:
+    paths-ignore: ["desktop/**", "**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devices-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  EXPO_NO_TELEMETRY: "1"
+  MAESTRO_CLI_NO_ANALYTICS: "1"
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
+
+jobs:
+  pick-mac:
+    uses: ./.github/workflows/pick-mac.yml
+    secrets:
+      RUNNER_ADMIN_TOKEN: ${{ secrets.RUNNER_ADMIN_TOKEN }}
+
+  ios:
+    name: iPhone and iPad
+    needs: pick-mac
+    runs-on: ${{ fromJSON(needs.pick-mac.outputs.runner) }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "^26.0"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: curl -fsSL https://get.maestro.mobile.dev | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: ios
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Grafapp.xcworkspace -scheme Grafapp -configuration Release -sdk iphonesimulator \
+            -derivedDataPath build ARCHS=arm64 CODE_SIGN_IDENTITY=- build > xcodebuild.log 2>&1 \
+            || { grep -nE "error:" xcodebuild.log | tail -40; exit 1; }
+      - name: Tour
+        run: |
+          runtime=$(xcrun simctl list runtimes --json | python3 -c '
+          import json, sys
+          ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
+          print(max(ios, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
+          failed=0
+          for kind in iPhone iPad; do
+            type=$(xcrun simctl list runtimes --json | RUNTIME=$runtime KIND=$kind python3 -c '
+          import json, os, sys
+          runtime = next(r for r in json.load(sys.stdin)["runtimes"] if r["identifier"] == os.environ["RUNTIME"])
+          print([t["identifier"] for t in runtime["supportedDeviceTypes"] if t["productFamily"] == os.environ["KIND"]][-1])')
+            # A new simulator each time, so that nobody's own simulators are changed.
+            device=$(xcrun simctl create "Grafapp test $kind" "$type" "$runtime")
+            xcrun simctl bootstatus "$device" -b > /dev/null
+            xcrun simctl install "$device" build/Build/Products/Release-iphonesimulator/Grafapp.app
+            scripts/device-test.sh "$device" localhost "results/$kind" || failed=1
+            xcrun simctl shutdown "$device"
+            xcrun simctl delete "$device"
+          done
+          exit $failed
+      - if: always()
+        run: scripts/print-screenshots.sh results ios
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test-results
+          path: results
+          retention-days: 14
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: curl -fsSL https://get.maestro.mobile.dev | bash && echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+      - run: npm ci
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --no-daemon
+        working-directory: android
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: adb install android/app/build/outputs/apk/release/app-release.apk && scripts/device-test.sh emulator-5554 10.0.2.2 results
+      - if: always()
+        run: sudo apt-get install -y imagemagick >/dev/null; scripts/print-screenshots.sh results android
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-results
+          path: results
+          retention-days: 14

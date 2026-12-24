@@ -1,0 +1,164 @@
+{
+  "expo": {
+    "name": "Grafapp",
+    "slug": "grafapp",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/images/icon.png",
+    "scheme": "grafapp",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.grafapp.app",
+      "supportsTablet": true,
+      "icon": "./assets/grafapp.icon",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Grafapp connects to Grafana servers on your network.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.grafapp.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#1B1D22",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-background-task",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F3F4F7",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 96,
+          "dark": {
+            "backgroundColor": "#111217",
+            "image": "./assets/images/splash-icon.png"
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "groupIdentifier": "group.com.grafapp.app",
+          "widgets": [
+            {
+              "name": "GrafanaWidget",
+              "displayName": "Grafapp",
+              "description": "Values from your Grafana panels.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "systemLarge",
+                  "accessoryCircular",
+                  "accessoryRectangular",
+                  "accessoryInline"
+                ],
+                "initialLayout": "./src/widgets/grafana-widget.ios.tsx",
+                "configuration": {
+                  "title": "Widget",
+                  "description": "Choose what to show. Set these up in Grafapp.",
+                  "parameters": {
+                    "widget": {
+                      "title": "Show",
+                      "type": "enum",
+                      "default": "first",
+                      "dynamic": true,
+                      "values": [
+                        {
+                          "name": "First widget",
+                          "value": "first"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "android": null
+            },
+            {
+              "name": "GrafanaSlot1",
+              "displayName": "Grafapp 1",
+              "description": "Shows widget 1 from Grafapp.",
+              "ios": null,
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/slot-widgets.android.tsx"
+              }
+            },
+            {
+              "name": "GrafanaSlot2",
+              "displayName": "Grafapp 2",
+              "description": "Shows widget 2 from Grafapp.",
+              "ios": null,
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/slot-widgets.android.tsx"
+              }
+            },
+            {
+              "name": "GrafanaSlot3",
+              "displayName": "Grafapp 3",
+              "description": "Shows widget 3 from Grafapp.",
+              "ios": null,
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/slot-widgets.android.tsx"
+              }
+            },
+            {
+              "name": "GrafanaSlot4",
+              "displayName": "Grafapp 4",
+              "description": "Shows widget 4 from Grafapp.",
+              "ios": null,
+              "android": {
+                "minWidth": 130,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/slot-widgets.android.tsx"
+              }
+            }
+          ]
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

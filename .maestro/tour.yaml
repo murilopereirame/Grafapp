@@ -1,0 +1,91 @@
+# Connects to a Grafana filled by scripts/seed-grafana.mjs and visits the main screens.
+# Run with scripts/device-test.sh.
+appId: com.grafapp.app
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible: "Connect to Grafana"
+    timeout: 60000
+- takeScreenshot: 01-start
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Where it runs"
+    timeout: 20000
+- takeScreenshot: 02-connect
+- tapOn: ".*Grafana Cloud.*"
+- tapOn: "My own server"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Address, like.*"
+      - inputText: ${HOST}
+      - tapOn:
+          text: "Service account token"
+          index: 1
+      - inputText: ${TOKEN}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Type here"
+      - inputText: ${HOST}
+      - hideKeyboard
+      - tapOn: "Paste or type"
+      - inputText: ${TOKEN}
+      - hideKeyboard
+- takeScreenshot: 03-filled
+- scrollUntilVisible:
+    element: "Connect"
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Make this screen yours"
+    timeout: 30000
+- tapOn:
+    text: "Add card"
+    index: 0
+- extendedWaitUntil:
+    visible: "Homelab overview"
+    timeout: 20000
+- takeScreenshot: 04-add-card
+- tapOn: "Homelab overview"
+- extendedWaitUntil:
+    visible: "Network traffic.*"
+    timeout: 20000
+- tapOn: "Network traffic.*"
+- extendedWaitUntil:
+    notVisible: "Choose a panel"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 05-home
+- tapOn: "Edit"
+- waitForAnimationToEnd
+- tapOn: "Edit card"
+- extendedWaitUntil:
+    visible: "Open dashboard"
+    timeout: 20000
+- takeScreenshot: 06-edit-card
+- tapOn: "Open dashboard"
+- extendedWaitUntil:
+    visible: "Disk usage"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 07-dashboard
+- tapOn: "CPU"
+- extendedWaitUntil:
+    visible: "Add to a view or widget"
+    timeout: 20000
+- takeScreenshot: 08-panel
+- stopApp
+- launchApp
+- tapOn: "Settings"
+- tapOn: "Widgets.*"
+- tapOn: "New widget"
+- inputText: "Server"
+- tapOn: "Create"
+- extendedWaitUntil:
+    visible: "Delete widget"
+    timeout: 20000
+- takeScreenshot: 09-widget
