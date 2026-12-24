@@ -22,7 +22,7 @@ const SAVED = 'saved';
 export default function CardScreen() {
   const { container, id, cardId } = useLocalSearchParams<{ container: Container; id: string; cardId: string }>();
   const card = useViews((s) => (container === 'widget' ? s.widgets : s.views).find((x) => x.id === id)?.cards.find((c) => c.id === cardId));
-  if (!card) return <><ScreenHeader title="Card" /><Message icon="views" title="This card was removed" /></>;
+  if (!card) return <><ScreenHeader sheet title="Card" /><Message icon="views" title="This card was removed" /></>;
   return <CardEditor container={container} id={id} card={card} />;
 }
 
@@ -38,7 +38,7 @@ function CardEditor({ container, id, card }: { container: Container; id: string;
 
   return (
     <>
-      <ScreenHeader title="Edit card" />
+      <ScreenHeader sheet title="Edit card" />
       <View style={{ flex: 1, backgroundColor: theme.background }}>
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ alignItems: 'center', paddingVertical: 12 }} pointerEvents="none">
           {width > 0 && <CardTile card={card} width={previewWidth} height={previewHeight} visible />}

@@ -63,7 +63,7 @@ export default function ConnectScreen() {
 
   return (
     <>
-      <ScreenHeader title={existing ? 'Edit connection' : 'Connect to Grafana'} />
+      <ScreenHeader sheet title={existing ? 'Edit connection' : 'Connect to Grafana'} />
       <Form>
         <Section title="Where it runs">
           <Choice label="Grafana" value={place} onChange={setPlace} options={[{ value: 'cloud', label: 'Grafana Cloud' }, { value: 'server', label: 'My own server' }]} />

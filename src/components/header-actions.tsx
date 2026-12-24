@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { Platform, View } from 'react-native';
 
 import { IconButton } from '@/ui/basics';
@@ -11,13 +11,18 @@ export interface HeaderAction {
   hidden?: boolean;
 }
 
-/** Sets the screen's title and actions. On iOS they are real bar buttons, which the system draws in Liquid Glass. */
-export function ScreenHeader({ title, actions = [] }: { title: string; actions?: HeaderAction[] }) {
+/** Sets the screen's title and actions. On iOS they are real bar buttons, which the system draws in Liquid Glass. Sheets get a close button there, since iOS gives them no back button. */
+export function ScreenHeader({ title, actions = [], sheet }: { title: string; actions?: HeaderAction[]; sheet?: boolean }) {
   const visible = actions.filter((a) => !a.hidden);
   if (Platform.OS === 'ios') {
     return (
       <>
         <Stack.Screen options={{ title }} />
+        {sheet && router.canGoBack() && (
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.Button icon={symbols.close.ios} accessibilityLabel="Close" onPress={() => router.back()} />
+          </Stack.Toolbar>
+        )}
         <Stack.Toolbar placement="right">
           {visible.map((a) => <Stack.Toolbar.Button key={a.label} icon={symbols[a.icon].ios} accessibilityLabel={a.label} onPress={a.onPress} />)}
         </Stack.Toolbar>

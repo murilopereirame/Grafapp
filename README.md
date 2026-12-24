@@ -75,6 +75,8 @@ cd desktop && npm install && npm start
 
 `node scripts/seed-grafana.mjs http://localhost:3000 admin admin` fills a throwaway Grafana with a demo dashboard and prints a token for it. Only use it on a server you can throw away.
 
+The [simulator tests](../../actions/workflows/device-test.yml) tour the app on an iPhone, an iPad, and an Android phone. They only run when you choose **Run workflow**.
+
 ### Building on your own Mac
 
 The macOS jobs run on GitHub's macOS 27 image with Xcode 27. They use a self-hosted Mac instead when one is online and idle, for the repository owner's runs only. This needs:

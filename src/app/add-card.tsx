@@ -59,7 +59,7 @@ export default function AddCardScreen() {
 
   return (
     <>
-      <ScreenHeader title={hit ? 'Choose a panel' : 'Add card'} />
+      <ScreenHeader sheet title={hit ? 'Choose a panel' : 'Add card'} />
       {active.error && !active.data ? <LoadError error={active.error} connectionId={connectionId} onRetry={() => void active.refetch()} /> : (
         <FlatList
           key={hit?.uid ?? 'dashboards'}

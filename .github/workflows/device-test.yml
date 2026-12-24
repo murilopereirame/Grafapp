@@ -1,11 +1,7 @@
 name: Test on simulators
 
+# Started by hand from the Actions tab, so that it never holds up a build.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["desktop/**", "**.md"]
-  pull_request:
-    paths-ignore: ["desktop/**", "**.md"]
   workflow_dispatch:
 
 permissions:
@@ -13,7 +9,7 @@ permissions:
 
 concurrency:
   group: devices-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   EXPO_NO_TELEMETRY: "1"
@@ -67,6 +63,7 @@ jobs:
           ios = [r for r in json.load(sys.stdin)["runtimes"] if r["platform"] == "iOS" and r["isAvailable"]]
           if not ios: sys.exit("::error::No iOS simulator is installed. Run: xcodebuild -downloadPlatform iOS")
           print(max(ios, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
+          [ "${runtime##*iOS-}" \> 26 ] || echo "::notice::The newest simulator here is ${runtime##*.}, which doesn't have Liquid Glass. Run: xcodebuild -downloadPlatform iOS"
           failed=0
           for kind in iPhone iPad; do
             type=$(xcrun simctl list runtimes --json | RUNTIME=$runtime KIND=$kind python3 -c '
