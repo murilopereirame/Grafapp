@@ -8,7 +8,7 @@ Grafapp is an independent project and isn't affiliated with Grafana Labs.
 
 - **Dashboards**: browse, search, and open them, with variables, time ranges, rows, and repeated panels.
 - **Home and views**: collect whole panels, single values, or an alert summary from any dashboard. One view can mix several Grafana instances.
-- **Widgets**: put the same values on your iOS or Android home screen, and on the iOS Lock Screen.
+- **Widgets**: put the same cards, with their graphs, on your iOS or Android home screen, and values on the iOS Lock Screen.
 - **Alerts**: see which rules are firing, pending, or failing.
 
 The app only reads from Grafana. Views and widgets are saved on the device. Credentials go in the Keychain, the Android Keystore, or the desktop system's credential store.
@@ -46,7 +46,12 @@ Set them up in **Settings > Widgets**.
 - **iOS** (17 or later): add the Grafapp widget, touch and hold it, choose **Edit Widget**, and pick one of yours.
 - **Android**: add one of the four Grafapp widgets. "Grafapp 1" shows the first one in the list, "Grafapp 2" the second, and so on.
 
-The system decides when widgets refresh in the background. Expect 15 minutes at best, and often longer. Opening the app refreshes them.
+Small widgets show the first card. Larger ones show as many as fit, each with its graph. Tap a card to open it, or the arrow next to the time to refresh the widget.
+
+Widgets also refresh without the app, about every 15 minutes. The system decides the exact time, and can wait longer to save power.
+
+- **iOS** rarely starts apps in the background, so the widget reads Grafana by itself. The app shares the connections it needs with it through the Keychain. **Settings > Widgets** says when it last refreshed this way.
+- **Android** runs the app's background task, without opening the app.
 
 ## Limits
 

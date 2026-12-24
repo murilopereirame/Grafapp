@@ -3,100 +3,16 @@ import { type GestureResponderEvent, Platform, ScrollView, StyleSheet, View } fr
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { resolveColor } from '@/grafana/colors';
-import { displayName, displayText, seriesColor } from '@/grafana/fields';
-import { type Series, timeSeries } from '@/grafana/frames';
+import { displayText } from '@/grafana/fields';
+import { timeSeries } from '@/grafana/frames';
 import { reduceField, reducerLabel } from '@/grafana/reduce';
 import { formatAxisTime, formatDateTime } from '@/grafana/time';
-import type { Field, Frame, Panel } from '@/grafana/types';
+import type { Frame, Panel } from '@/grafana/types';
 import { Text } from '@/ui/basics';
 import { isWeb, useTheme } from '@/ui/theme';
 
-import { nearestIndex, niceScale, type Scale, timeTicks } from './scale';
-
-interface PlotLine {
-  id: string;
-  name: string;
-  color: string;
-  field: Field;
-  times: number[];
-  /** Plotted values, which differ from the raw ones when stacked. */
-  values: (number | null)[];
-  base: (number | null)[] | null;
-  axis: number;
-}
-
-const MAX_SERIES = 100;
-
-function buildLines(series: Series[], frames: Frame[]): PlotLine[] {
-  const units: (string | undefined)[] = [];
-  const stacks = new Map<string, Map<number, number>>();
-  const percentTotals = new Map<string, Map<number, number>>();
-  const visible = series.filter((s) => !s.field.config.custom?.hideFrom?.viz && s.field.config.custom?.axisPlacement !== 'hidden').slice(0, MAX_SERIES);
-  const signed = (s: Series, v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? (s.field.config.custom?.transform === 'negative-Y' ? -v : v) : null);
-
-  for (const s of visible) {
-    const stacking = s.field.config.custom?.stacking;
-    if (stacking?.mode !== 'percent') continue;
-    const totals = percentTotals.get(stacking.group ?? 'A') ?? new Map<number, number>();
-    s.times.forEach((t, i) => totals.set(t, (totals.get(t) ?? 0) + (signed(s, s.field.values[i]) ?? 0)));
-    percentTotals.set(stacking.group ?? 'A', totals);
-  }
-
-  return visible.map((s, index) => {
-    const { custom, unit } = s.field.config;
-    if (!units.includes(unit)) units.push(unit);
-    let values = s.times.map((_, i) => signed(s, s.field.values[i]));
-    let base: PlotLine['base'] = null;
-    const mode = custom?.stacking?.mode;
-    if (mode === 'normal' || mode === 'percent') {
-      const group = custom?.stacking?.group ?? 'A';
-      const stack = stacks.get(group) ?? new Map<number, number>();
-      stacks.set(group, stack);
-      const totals = mode === 'percent' ? percentTotals.get(group) : undefined;
-      base = s.times.map((t) => stack.get(t) ?? 0);
-      values = values.map((v, i) => {
-        const t = s.times[i];
-        const share = totals ? (v ?? 0) / (totals.get(t) || 1) : (v ?? 0);
-        const top = (stack.get(t) ?? 0) + share;
-        stack.set(t, top);
-        return v == null ? null : top;
-      });
-    }
-    return {
-      id: `${index}`, name: displayName(s.field, s.frame, frames), color: seriesColor(s.field, index), field: s.field, times: s.times, values, base,
-      axis: custom?.axisPlacement === 'right' ? 1 : custom?.axisPlacement === 'left' ? 0 : Math.min(1, units.indexOf(unit)),
-    };
-  });
-}
-
-function scaleFor(lines: PlotLine[], ticks: number, thresholds: number[]): Scale | null {
-  if (lines.length === 0) return null;
-  let min = Infinity;
-  let max = -Infinity;
-  let softMin = Infinity;
-  let softMax = -Infinity;
-  for (const line of lines) {
-    const custom = line.field.config.custom;
-    if (custom?.axisSoftMin != null) softMin = Math.min(softMin, custom.axisSoftMin);
-    if (custom?.axisSoftMax != null) softMax = Math.max(softMax, custom.axisSoftMax);
-    const zero = line.base || custom?.drawStyle === 'bars' || (custom?.fillOpacity ?? 0) > 0;
-    for (const v of line.values) {
-      if (v == null) continue;
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-    // Filled shapes only read correctly from a zero baseline.
-    if (zero && min > 0) min = 0;
-    if (zero && max < 0) max = 0;
-  }
-  for (const t of thresholds) if (t <= max + (max - min) * 0.5 && t > max) max = t;
-  const pick = (key: 'min' | 'max') => lines.map((l) => l.field.config[key]).find((v) => v != null);
-  const base = /^(k|m|g|t|p)?bytes$|^bits$|^bin|iBs$|ibits$/.test(lines[0].field.config.unit ?? '') ? 2 : 10;
-  const percent = lines[0].field.config.custom?.stacking?.mode === 'percent';
-  return niceScale(Math.min(min, softMin), Math.max(max, softMax), ticks, percent ? 0 : pick('min'), percent ? 1 : pick('max'), base);
-}
-
-type Point = [number, number];
+import { axisLabels, buildLines, type PlotLine, type Point, scaleFor, segments } from './plot';
+import { nearestIndex, timeTicks } from './scale';
 
 function tracePath(points: Point[], interpolation?: string): string {
   if (points.length === 0) return '';
@@ -110,27 +26,6 @@ function tracePath(points: Point[], interpolation?: string): string {
     else d += `L${x.toFixed(1)},${y.toFixed(1)}`;
   }
   return d;
-}
-
-/** Runs of points without gaps, so that missing data shows as a break in the line. */
-function segments(line: PlotLine, x: (t: number) => number, y: (v: number) => number): { top: Point[]; bottom: Point[] }[] {
-  const span = line.field.config.custom?.spanNulls;
-  const result: { top: Point[]; bottom: Point[] }[] = [];
-  let current: { top: Point[]; bottom: Point[] } | null = null;
-  let lastTime = -Infinity;
-  line.values.forEach((v, i) => {
-    const t = line.times[i];
-    if (v == null) {
-      if (span !== true) current = typeof span === 'number' ? current : null;
-      return;
-    }
-    if (typeof span === 'number' && t - lastTime > span) current = null;
-    if (!current) result.push((current = { top: [], bottom: [] }));
-    current.top.push([x(t), y(v)]);
-    current.bottom.push([x(t), y(line.base?.[i] ?? 0)]);
-    lastTime = t;
-  });
-  return result;
 }
 
 /** Browsers draw SVG text in a serif font unless told otherwise. */
@@ -166,14 +61,7 @@ export function TimeSeries({ frames, panel, from, to, width, height, touch, deta
 
   const tickCount = Math.max(2, Math.round(plotHeight / 48));
   const scales = [0, 1].map((axis) => scaleFor(shown.filter((l) => l.axis === axis), tickCount, thresholds.map((t) => t.value!)));
-  const axisText = (axis: number) => {
-    const field = shown.find((l) => l.axis === axis)?.field;
-    if (!field) return [];
-    const percent = field.config.custom?.stacking?.mode === 'percent';
-    const plain: Field = { ...field, config: { unit: percent ? 'percentunit' : field.config.unit, decimals: field.config.decimals } };
-    return (scales[axis]?.ticks ?? []).map((v) => displayText(v, plain));
-  };
-  const labels = [axisText(0), axisText(1)];
+  const labels = [0, 1].map((axis) => axisLabels(shown, scales[axis], axis));
   const gutter = (axis: number) => (labels[axis].length === 0 ? 4 : Math.min(width * 0.28, Math.max(...labels[axis].map((l) => l.length)) * 6 + 10));
   const area = { left: gutter(0), right: width - Math.max(gutter(1), 10), top: 8, bottom: plotHeight - 20 };
   const x = (t: number) => area.left + ((t - from) / (to - from)) * (area.right - area.left);

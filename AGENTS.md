@@ -7,5 +7,7 @@ Expo SDK 58 app (iOS, iPadOS, Android) and an Electron shell (`desktop/`) around
 - `src/grafana/` is plain TypeScript without React, and is covered by `tests/`. Keep it that way: background widget updates run it without any UI.
 - `src/ui/form.*.tsx` has one implementation per platform (SwiftUI, Compose, web). Change all three together.
 - Code inside a function marked `'widget'` can only use what is declared inside that function.
-- `patches/expo-widgets` lets widgets find their app group after a sideloading tool renames it. `package.json` builds that pod from source so the patch applies.
+- Widgets can't run a chart library. `src/widgets/drawing.ts` turns a card into a few simple marks, and `DrawingView.swift` and `WidgetDrawing.kt` in `patches/expo-widgets` draw them. Change all three together.
+- iOS widgets refresh without the app: `scripts/build-widget-refresh.mjs` bundles `src/widgets/extension/refresh.ts` for the widget extension, and `WidgetsRefresh.swift` runs it. That code, `src/widgets/content.ts`, and what they import can't use React Native.
+- `patches/expo-widgets` also lets widgets find their app group after a sideloading tool renames it. `package.json` builds that pod from source so the patch applies. After editing `node_modules/expo-widgets`, run `npx patch-package expo-widgets --exclude '^(package.json|bundle/build|android/build)'`.
 - Before committing: `npm run typecheck && npm run lint && npm test`.

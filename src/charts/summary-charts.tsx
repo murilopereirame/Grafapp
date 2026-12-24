@@ -1,11 +1,13 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
-import { CLASSIC_PALETTE, contrastText, resolveColor } from '@/grafana/colors';
-import { downsample, summarize, type SummaryItem } from '@/grafana/summary';
+import { contrastText } from '@/grafana/colors';
+import { downsample, summarize } from '@/grafana/summary';
 import type { Frame, Panel } from '@/grafana/types';
 import { Text } from '@/ui/basics';
 import { useTheme } from '@/ui/theme';
+
+import { gaugeRatio, pieSlices } from './plot';
 
 interface Props {
   frames: Frame[];
@@ -87,8 +89,7 @@ export function Gauge({ frames, panel, width, height }: Props) {
         const stroke = Math.max(8, Math.min(w, h) * 0.11);
         const r = Math.max(10, Math.min((w - stroke) / 2 - 4, (h - label - stroke) / 1.55));
         const [cx, cy] = [w / 2, r + stroke / 2 + Math.max(0, (h - label - r * 1.5 - stroke) / 2)];
-        const { min, max } = item.field.config.max == null && item.field.config.unit === 'percent' ? { min: 0, max: 100 } : item.field.config.max == null && item.field.config.unit === 'percentunit' ? { min: 0, max: 1 } : item;
-        const ratio = item.numeric === null ? 0 : Math.min(1, Math.max(0, (item.numeric - min) / (max - min)));
+        const ratio = gaugeRatio(item);
         const size = fit(item.value, r * 1.35, r * 0.62, 34);
         return (
           <View key={i} style={{ width: w, height: h }} accessibilityLabel={`${item.title}: ${item.value}`}>
@@ -133,9 +134,7 @@ export function BarGauge({ frames, panel, width, height }: Props) {
 
 export function Pie({ frames, panel, width, height }: Props) {
   const theme = useTheme();
-  const all = summarize(frames, panel).filter((i): i is SummaryItem & { numeric: number } => i.numeric !== null && i.numeric > 0);
-  // Slices are told apart by color, so each keeps its own even when the panel colors by threshold.
-  const colored = all.map((item, i) => ({ ...item, color: item.field.config.color?.mode === 'fixed' ? resolveColor(item.field.config.color.fixedColor) : CLASSIC_PALETTE[i % CLASSIC_PALETTE.length] }));
+  const colored = pieSlices(frames, panel);
   const total = colored.reduce((sum, i) => sum + i.numeric, 0);
   if (total === 0) return <View style={[styles.centered, { width, height }]}><Text muted>No data</Text></View>;
 
