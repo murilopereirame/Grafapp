@@ -6,8 +6,8 @@ for f in $(find "$1" -name '*.png' | sort); do
   base64 < /tmp/s.jpg | tr -d '\n' | fold -w 4000 | sed 's/^/@@D /'; echo
 done
 find "$1" -type f | head -40
-find "$1" -name maestro.log -exec grep -iE "tapp|tap at|Refreshing|Something|element.*Connect|bounds" {} + | grep -v TOKEN | cut -c1-400 | tail -60
-for f in $(find "$1" -name "commands*.json"); do
+find "$1" -path "*iPhone*" -name maestro.log -exec grep -iE "tapp|tap at|Refreshing|Something|element.*Connect|bounds" {} + | grep -v TOKEN | cut -c1-400 | tail -60
+for f in $(find "$1" -path "*screen-hierarchy*" -name "*.json"); do
   python3 - "$f" <<'P'
 import json,sys
 def walk(n):

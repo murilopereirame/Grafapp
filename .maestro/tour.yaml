@@ -26,6 +26,8 @@ appId: com.grafapp.app
           text: "Service account token"
           index: 1
       - inputText: ${TOKEN}
+      # Closes the keyboard, which covers the button on an iPhone.
+      - pressKey: Enter
 - runFlow:
     when:
       platform: Android
