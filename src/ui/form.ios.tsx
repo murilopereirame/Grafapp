@@ -1,5 +1,5 @@
 import { Button, Form as SwiftForm, Host, HStack, LabeledContent, Picker, Section as SwiftSection, SecureField, Spacer, Text, TextField, Toggle as SwiftToggle, useNativeState, VStack, Image } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, contentShape, disabled as disabledModifier, font, foregroundStyle, keyboardType, pickerStyle, shapes, tag, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { autocorrectionDisabled, contentShape, disabled as disabledModifier, font, foregroundStyle, keyboardType, pickerStyle, scrollDismissesKeyboard, shapes, submitLabel, tag, textInputAutocapitalization, tint } from '@expo/ui/swift-ui/modifiers';
 import type { ReactNode } from 'react';
 
 import type { ActionProps, ChoiceProps, FieldProps, LinkProps, SectionProps, ToggleProps } from './form-types';
@@ -8,20 +8,24 @@ const secondary = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
 /** Settings-style forms drawn by SwiftUI, so they pick up Liquid Glass from the system. */
 export function Form({ children }: { children: ReactNode }) {
-  return <Host style={{ flex: 1 }}><SwiftForm>{children}</SwiftForm></Host>;
+  return <Host style={{ flex: 1 }}><SwiftForm modifiers={[tint('orange'), scrollDismissesKeyboard('interactively')]}>{children}</SwiftForm></Host>;
 }
 
 export function Section({ title, footer, problem, children }: SectionProps) {
-  const note = problem ? <Text modifiers={[foregroundStyle('red')]}>{problem}</Text> : footer ? <Text>{footer}</Text> : undefined;
-  return <SwiftSection title={title} footer={note}>{children}</SwiftSection>;
+  return (
+    <SwiftSection title={title} footer={footer ? <Text>{footer}</Text> : undefined}>
+      {children}
+      {problem ? <Text modifiers={[foregroundStyle('red')]}>{problem}</Text> : null}
+    </SwiftSection>
+  );
 }
 
 export function Field({ label, value, onChange, secure, keyboard }: FieldProps) {
   const text = useNativeState(value);
-  if (secure) return <SecureField text={text} placeholder={label} onTextChange={onChange} />;
+  if (secure) return <SecureField text={text} placeholder={label} onTextChange={onChange} modifiers={[submitLabel('done')]} />;
   return (
     <TextField text={text} placeholder={label} onTextChange={onChange}
-      modifiers={[keyboardType(keyboard === 'url' ? 'url' : 'default'), autocorrectionDisabled(keyboard !== 'text'), textInputAutocapitalization(keyboard === 'text' ? 'sentences' : 'never')]} />
+      modifiers={[submitLabel('done'), keyboardType(keyboard === 'url' ? 'url' : 'default'), autocorrectionDisabled(keyboard !== 'text'), textInputAutocapitalization(keyboard === 'text' ? 'sentences' : 'never')]} />
   );
 }
 

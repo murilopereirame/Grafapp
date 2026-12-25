@@ -43,6 +43,12 @@ function channels(hex: string): [number, number, number] | null {
   return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 }
 
+/** `#rrggbb` for any color that Grafana saves, for drawing code that reads nothing else. */
+export function hexColor(color: string): string {
+  const rgb = channels(color);
+  return rgb ? `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}` : '#8e8e8e';
+}
+
 export function gradientColor(mode: string, ratio: number): string | null {
   const stops = GRADIENTS[mode]?.map((c) => channels(resolveColor(c))!);
   if (!stops) return null;

@@ -2,7 +2,7 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import { FlatList, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Rect } from 'react-native-svg';
 
-import { CLASSIC_PALETTE, contrastText } from '@/grafana/colors';
+import { contrastText } from '@/grafana/colors';
 import { display, displayName, displayText, seriesColor } from '@/grafana/fields';
 import { desktop } from '@/grafana/http';
 import { formatAxisTime, formatClock } from '@/grafana/time';
@@ -11,6 +11,7 @@ import { joinFormatted } from '@/grafana/units';
 import { Text } from '@/ui/basics';
 import { useTheme } from '@/ui/theme';
 
+import { barFields, logLines, stateLanes, stripHtml } from './plot';
 import { niceScale, timeTicks } from './scale';
 
 const MONO = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, Consolas, monospace' });
@@ -99,9 +100,7 @@ export function BarChart({ frames, panel, width, height }: { frames: Frame[]; pa
   const theme = useTheme();
   const [hover, setHover] = useState<number | null>(null);
   const frame = frames[0];
-  const wanted: string | undefined = panel.options?.xField;
-  const category = frame?.fields.find((f) => wanted && displayName(f, frame, frames) === wanted) ?? frame?.fields.find((f) => f.type === 'string') ?? frame?.fields.find((f) => f.type === 'time');
-  const bars = frame?.fields.filter((f) => f.type === 'number' && f !== category) ?? [];
+  const { category, bars } = barFields(frames, panel);
   if (!frame || !category || bars.length === 0) return <View style={[styles.centered, { width, height }]}><Text muted>No data</Text></View>;
 
   const stacked = panel.options?.stacking && panel.options.stacking !== 'none';
@@ -166,37 +165,17 @@ export function Keys({ items }: { items: { name: string; color: string }[] }) {
 
 export function StateTimeline({ frames, from, to, width, height }: { frames: Frame[]; from: number; to: number; width: number; height: number }) {
   const theme = useTheme();
-  const lanes = frames.flatMap((frame) => {
-    const time = frame.fields.find((f) => f.type === 'time');
-    return time ? frame.fields.filter((f) => f !== time).map((field) => ({ field, name: displayName(field, frame, frames), times: time.values as number[] })) : [];
-  });
+  const { lanes, states } = stateLanes(frames, from, to);
   if (lanes.length === 0) return <View style={[styles.centered, { width, height }]}><Text muted>No data</Text></View>;
 
-  const palette = new Map<string, string>();
   const nameWidth = Math.min(width * 0.3, Math.max(...lanes.map((l) => l.name.length)) * 7 + 10);
   const lane = Math.max(26, Math.min(48, (height - 44) / lanes.length));
   const plot = width - nameWidth;
   const x = (t: number) => ((Math.max(from, Math.min(to, t)) - from) / (to - from)) * plot;
-  const drawn = lanes.map(({ field, name, times }) => {
-    const spans: { start: number; end: number; color: string; text: string }[] = [];
-    times.forEach((t, i) => {
-      const raw = field.values[i];
-      if (raw == null) return;
-      const shown = display(raw, field);
-      const text = joinFormatted(shown);
-      const mapped = field.config.mappings?.length || (typeof raw === 'number' && (field.config.thresholds?.steps?.length ?? 0) > 1 && field.config.color?.mode === 'thresholds');
-      if (!palette.has(text)) palette.set(text, mapped ? shown.color : CLASSIC_PALETTE[palette.size % CLASSIC_PALETTE.length]);
-      const end = times[i + 1] ?? Math.min(to, t + (t - (times[i - 1] ?? t)));
-      const last = spans[spans.length - 1];
-      if (last && last.text === text && last.end === t) last.end = end;
-      else spans.push({ start: t, end, color: palette.get(text)!, text });
-    });
-    return { name, spans };
-  });
   return (
     <View style={{ width, height }}>
       <ScrollView nestedScrollEnabled style={{ flex: 1 }}>
-        {drawn.map(({ name, spans }, i) => (
+        {lanes.map(({ name, spans }, i) => (
           <View key={i} style={{ flexDirection: 'row', alignItems: 'center', height: lane }}>
             <Text variant="small" numberOfLines={1} style={{ width: nameWidth, paddingRight: 8 }}>{name}</Text>
             <Svg width={plot} height={lane - 6}>
@@ -210,27 +189,13 @@ export function StateTimeline({ frames, from, to, width, height }: { frames: Fra
           <Text key={t} variant="small" style={{ position: 'absolute', left: x(t) - 30, width: 60, textAlign: 'center', fontSize: 10, color: theme.chart.label }}>{formatAxisTime(t, to - from)}</Text>
         ))}
       </View>
-      <Keys items={[...palette].slice(0, 12).map(([name, color]) => ({ name, color }))} />
+      <Keys items={states.slice(0, 12).map(([name, color]) => ({ name, color }))} />
     </View>
   );
 }
 
-const LEVELS: [RegExp, string][] = [
-  [/\b(emerg(ency)?|fatal|alert|crit(ical)?|panic)\b/i, '#B877D9'], [/\b(err(or)?|eror)\b/i, '#F2495C'], [/\bwarn(ing)?\b/i, '#FF9830'],
-  [/\b(info(rmation)?|notice)\b/i, '#73BF69'], [/\b(debug|dbug)\b/i, '#5794F2'],
-];
-
 export function Logs({ frames, width, height }: { frames: Frame[]; width: number; height: number }) {
-  const lines = useMemo(() => frames.flatMap((frame) => {
-    const time = frame.fields.find((f) => f.type === 'time');
-    const body = frame.fields.find((f) => /^(body|line|message|content)$/i.test(f.name) && f.type === 'string') ?? frame.fields.find((f) => f.type === 'string');
-    const severity = frame.fields.find((f) => /^(severity|level|detected_level)$/i.test(f.name));
-    if (!body) return [];
-    return body.values.map((text, i) => {
-      const level = String(severity?.values[i] ?? /\b(?:level|lvl|severity)["']?[=:]\s*["']?(\w+)/i.exec(String(text))?.[1] ?? '');
-      return { time: Number(time?.values[i] ?? 0), text: String(text ?? ''), color: LEVELS.find(([p]) => p.test(level))?.[1] ?? '#8E8E8E' };
-    });
-  }).sort((a, b) => b.time - a.time), [frames]);
+  const lines = useMemo(() => logLines(frames), [frames]);
   const theme = useTheme();
   if (lines.length === 0) return <View style={[styles.centered, { width, height }]}><Text muted>No log lines in this time range</Text></View>;
   return (
@@ -271,13 +236,6 @@ function inline(text: string, accent: any): ReactNode[] {
   if (last < text.length) nodes.push(text.slice(last));
   return nodes;
 }
-
-const stripHtml = (html: string) => html
-  .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
-  .replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, '[$2]($1)')
-  .replace(/<li[^>]*>/gi, '\n- ').replace(/<h([1-6])[^>]*>/gi, (_m, n) => `\n${'#'.repeat(Number(n))} `)
-  .replace(/<br\s*\/?>|<\/(p|div|h[1-6]|ul|ol|tr)>/gi, '\n').replace(/<[^>]+>/g, '')
-  .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 
 /** The Markdown that text panels commonly use. HTML panels are reduced to their text. */
 export function RichText({ content, mode, width, height }: { content: string; mode?: string; width: number; height: number }) {

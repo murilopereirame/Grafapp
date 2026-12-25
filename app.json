@@ -64,16 +64,18 @@
             {
               "name": "GrafanaWidget",
               "displayName": "Grafapp",
-              "description": "Values from your Grafana panels.",
+              "description": "Cards and graphs from your Grafana dashboards.",
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
                   "systemMedium",
                   "systemLarge",
+                  "systemExtraLarge",
                   "accessoryCircular",
                   "accessoryRectangular",
                   "accessoryInline"
                 ],
+                "contentMarginsDisabled": true,
                 "initialLayout": "./src/widgets/grafana-widget.ios.tsx",
                 "configuration": {
                   "title": "Widget",

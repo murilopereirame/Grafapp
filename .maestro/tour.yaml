@@ -26,6 +26,8 @@ appId: com.grafapp.app
           text: "Service account token"
           index: 1
       - inputText: ${TOKEN}
+      # Closes the keyboard, which covers the button on an iPhone.
+      - pressKey: Enter
 - runFlow:
     when:
       platform: Android
@@ -39,7 +41,9 @@ appId: com.grafapp.app
 - takeScreenshot: 03-filled
 - scrollUntilVisible:
     element: "Connect"
-- tapOn: "Connect"
+- tapOn:
+    text: "Connect"
+    retryTapIfNoChange: true
 - extendedWaitUntil:
     visible: "Make this screen yours"
     timeout: 30000
@@ -47,10 +51,10 @@ appId: com.grafapp.app
     text: "Add card"
     index: 0
 - extendedWaitUntil:
-    visible: "Homelab overview"
+    visible: "Homelab overview.*"
     timeout: 20000
 - takeScreenshot: 04-add-card
-- tapOn: "Homelab overview"
+- tapOn: "Homelab overview.*"
 - extendedWaitUntil:
     visible: "Network traffic.*"
     timeout: 20000
@@ -64,10 +68,10 @@ appId: com.grafapp.app
 - waitForAnimationToEnd
 - tapOn: "Edit card"
 - extendedWaitUntil:
-    visible: "Open dashboard"
+    visible: "Open dashboard.*"
     timeout: 20000
 - takeScreenshot: 06-edit-card
-- tapOn: "Open dashboard"
+- tapOn: "Open dashboard.*"
 - extendedWaitUntil:
     visible: "Disk usage"
     timeout: 20000

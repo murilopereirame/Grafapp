@@ -1,3 +1,1024 @@
+diff --git a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
+index edabde8..1a17f3b 100644
+--- a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
++++ b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/ExpoWidgetsPeekWidget.kt
+@@ -25,7 +25,8 @@ internal class ExpoWidgetsPeekWidget(
+     val layout = WidgetsLayoutRegistry.layout(appContext, widgetName)
+       ?: return createErrorRoot("No layout found for $widgetName")
+     val props = WidgetsLayoutRegistry.props(appContext, widgetName)
+-    val environment = getWidgetEnvironment(appContext)
++    val environment = getWidgetEnvironment(appContext) +
++      mapOf("width" to size.width.value.toDouble(), "height" to size.height.value.toDouble())
+     val node = evaluateLayout(appContext, layout, props, environment)
+ 
+     return node.toPeekRoot(appContext, InteractionSource.Widget(widgetName), size)
+diff --git a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetDrawing.kt b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetDrawing.kt
+new file mode 100644
+index 0000000..873012e
+--- /dev/null
++++ b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetDrawing.kt
+@@ -0,0 +1,274 @@
++package expo.modules.widgets
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.Canvas
++import android.graphics.Color
++import android.graphics.DashPathEffect
++import android.graphics.Paint
++import android.graphics.Path
++import android.graphics.RectF
++import android.graphics.Typeface
++import android.text.TextPaint
++import android.text.TextUtils
++import org.json.JSONArray
++import org.json.JSONObject
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sqrt
++
++/** Scheme of an image source that holds a `Drawing` from src/widgets/drawing.ts, as JSON. */
++internal const val DRAWING_SCHEME = "drawing:"
++
++// Well below what RemoteViews accepts, because one widget can hold several drawings.
++private const val MAX_DRAWING_PIXELS = 700_000f
++
++/** Draws a chart that JavaScript has worked out, since Glance can only show images. */
++internal fun drawWidgetDrawing(context: Context, json: String, target: WidgetImageTarget): Bitmap {
++  val drawing = JSONObject(json)
++  val density = context.resources.displayMetrics.density
++  val shrink = min(1f, sqrt(MAX_DRAWING_PIXELS / (target.widthPx.toFloat() * target.heightPx)))
++  val bitmap = Bitmap.createBitmap(
++    max(1, (target.widthPx * shrink).toInt()),
++    max(1, (target.heightPx * shrink).toInt()),
++    Bitmap.Config.ARGB_8888
++  )
++  val canvas = Canvas(bitmap)
++  val scale = density * shrink
++  canvas.scale(scale, scale)
++  DrawingPainter(canvas, target.widthPx / density, target.heightPx / density, drawing).draw()
++  return bitmap
++}
++
++/** Works in density-independent pixels. */
++private class DrawingPainter(
++  private val canvas: Canvas,
++  private val width: Float,
++  private val height: Float,
++  private val drawing: JSONObject
++) {
++  private val dark = drawing.optBoolean("dark")
++  private val area = drawing.getJSONArray("inset").let {
++    val left = it.number(0)
++    val top = it.number(1)
++    RectF(left, top, max(left + 1, width - it.number(2)), max(top + 1, height - it.number(3)))
++  }
++  private val taken = mutableMapOf<String, RectF>()
++
++  fun draw() {
++    drawing.getJSONArray("marks").objects().forEach { mark ->
++      when (mark.getString("op")) {
++        "line" -> line(mark)
++        "area" -> canvas.drawPath(path(mark.getJSONArray("points")).apply { close() }, fill(mark))
++        "rect" -> box(mark).let {
++          val radius = minOf(mark.number("radius"), it.width() / 3, it.height() / 2)
++          canvas.drawRoundRect(it, radius, radius, fill(mark))
++        }
++        "text" -> label(mark)
++        "value" -> box(mark).let {
++          fitted(mark.getString("text"), it.width(), it.height(), mark.number("size", 40f), color(mark.text("color")))
++            .draw(it.left, it.centerY(), Paint.Align.LEFT)
++        }
++        "arc" -> arc(mark)
++        "legend" -> legend(mark.getJSONArray("items").objects())
++        "list" -> list(mark)
++      }
++    }
++  }
++
++  // Shapes
++
++  private fun x(share: Float) = area.left + share * area.width()
++
++  private fun y(share: Float) = area.top + share * area.height()
++
++  private fun box(mark: JSONObject): RectF {
++    val left = x(mark.number("x"))
++    val top = y(mark.number("y"))
++    return RectF(left, top, left + mark.number("w", 1f) * area.width(), top + mark.number("h", 1f) * area.height())
++  }
++
++  private fun path(points: JSONArray) = Path().apply {
++    for (i in 0 until points.length() - 1 step 2) {
++      if (i == 0) moveTo(x(points.number(0)), y(points.number(1))) else lineTo(x(points.number(i)), y(points.number(i + 1)))
++    }
++  }
++
++  private fun fill(mark: JSONObject) = fill(color(mark.text("color"))).apply {
++    alpha = (alpha * mark.number("alpha", 1f)).toInt()
++  }
++
++  private fun fill(ink: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
++
++  private fun line(mark: JSONObject) {
++    val points = mark.getJSONArray("points")
++    val stroke = mark.number("width", 1f)
++    val ink = color(mark.text("color"))
++    if (points.length() == 4 && points.number(0) == points.number(2) && points.number(1) == points.number(3)) {
++      canvas.drawCircle(x(points.number(0)), y(points.number(1)), stroke / 2, fill(ink))
++      return
++    }
++    val dash = mark.optJSONArray("dash")
++    canvas.drawPath(
++      path(points),
++      fill(ink).apply {
++        style = Paint.Style.STROKE
++        strokeWidth = stroke
++        strokeJoin = Paint.Join.ROUND
++        strokeCap = if (dash == null) Paint.Cap.ROUND else Paint.Cap.BUTT
++        if (dash != null && dash.length() >= 2) {
++          // Android wants an even number of lengths.
++          val lengths = FloatArray(dash.length() / 2 * 2) { max(0.1f, dash.number(it)) }
++          pathEffect = DashPathEffect(lengths, 0f)
++        }
++      }
++    )
++  }
++
++  private fun arc(mark: JSONObject) {
++    val box = box(mark)
++    val low = mark.number("low", 1f)
++    val radius = min(box.width() / 2, box.height() / (1 + low))
++    val stroke = radius * mark.number("thickness", 1f)
++    val centerX = box.centerX()
++    val centerY = box.top + (box.height() - radius * (1 + low)) / 2 + radius
++    val middle = radius - stroke / 2
++    val from = Math.toDegrees(mark.optDouble("from", 0.0)).toFloat()
++    val to = Math.toDegrees(mark.optDouble("to", 0.0)).toFloat()
++    canvas.drawArc(
++      RectF(centerX - middle, centerY - middle, centerX + middle, centerY + middle), from, to - from, false,
++      fill(color(mark.text("color"))).apply {
++        style = Paint.Style.STROKE
++        strokeWidth = stroke
++        strokeCap = if (mark.optBoolean("round")) Paint.Cap.ROUND else Paint.Cap.BUTT
++      }
++    )
++    mark.text("text")?.let {
++      fitted(it, (radius - stroke) * 1.8f, radius * 0.6f, 30f, color("text")).draw(centerX, centerY, Paint.Align.CENTER)
++    }
++  }
++
++  // Text
++
++  private inner class Line(val text: String, val paint: TextPaint) {
++    val width = paint.measureText(text)
++    val height = paint.fontMetrics.let { it.descent - it.ascent }
++
++    fun draw(x: Float, middle: Float, align: Paint.Align) {
++      val left = when (align) {
++        Paint.Align.LEFT -> x
++        Paint.Align.CENTER -> x - width / 2
++        Paint.Align.RIGHT -> x - width
++      }
++      canvas.drawText(text, left, middle - (paint.ascent() + paint.descent()) / 2, paint)
++    }
++  }
++
++  private fun paint(size: Float, ink: Int, strong: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
++    textSize = size
++    color = ink
++    typeface = if (strong) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
++  }
++
++  /** One line of text, cut off with an ellipsis where it doesn't fit. */
++  private fun clipped(text: String, paint: TextPaint, limit: Float): Line {
++    val line = text.take(200).replace('\n', ' ')
++    return Line(TextUtils.ellipsize(line, paint, max(0f, limit), TextUtils.TruncateAt.END).toString(), paint)
++  }
++
++  /** Text as large as the space allows. */
++  private fun fitted(text: String, limit: Float, height: Float, size: Float, ink: Int): Line {
++    val paint = paint(max(8f, min(size, height * 0.84f)), ink, strong = true)
++    val natural = paint.measureText(text)
++    if (natural > limit) paint.textSize = max(8f, paint.textSize * limit / natural)
++    return clipped(text, paint, limit + 1)
++  }
++
++  private fun label(mark: JSONObject) {
++    val limit = if (mark.has("max")) mark.number("max") * area.width() else Float.MAX_VALUE
++    val line = clipped(mark.getString("text"), paint(mark.number("size", 10f), color(mark.text("color"))), limit)
++    val anchor = x(mark.number("x")) + mark.number("dx")
++    val align = mark.optInt("align")
++    val left = (anchor - if (align == 0) line.width / 2 else if (align > 0) line.width else 0f)
++      .coerceIn(0f, max(0f, width - line.width))
++    val top = (y(mark.number("y")) + mark.number("dy") - line.height / 2).coerceIn(0f, max(0f, height - line.height))
++    val frame = RectF(left, top, left + line.width, top + line.height)
++    mark.text("group")?.let { group ->
++      val near = RectF(frame).apply { inset(-5f, 0f) }
++      if (taken[group]?.let { RectF.intersects(it, near) } == true) return
++      taken[group] = frame
++    }
++    line.draw(left, frame.centerY(), Paint.Align.LEFT)
++  }
++
++  private fun legend(items: List<JSONObject>) {
++    val middle = height - 7
++    var x = 0f
++    for (item in items) {
++      val room = width - x - 11
++      if (room < 26) return
++      val line = clipped(item.getString("text"), paint(10f, color("label")), room)
++      canvas.drawCircle(x + 3.5f, middle, 3.5f, fill(color(item.text("color"))))
++      line.draw(x + 11, middle, Paint.Align.LEFT)
++      x += 11 + line.width + 10
++    }
++  }
++
++  private fun list(mark: JSONObject) {
++    val items = mark.getJSONArray("items").objects()
++    val top = y(mark.number("y"))
++    val least = mark.number("row", 18f)
++    val room = area.bottom - top
++    val count = min(items.size, max(1, ((room + 2) / least).toInt()))
++    if (count == 0) return
++    val row = min(least * 1.6f, room / count)
++    items.take(count).forEachIndexed { index, item ->
++      val start = top + index * row
++      val bar = if (item.has("bar")) item.number("bar") else null
++      val middle = start + row * if (bar == null) 0.5f else 0.34f
++      val size = if (row > 24 && bar == null) 13f else 11f
++      val value = item.text("value")
++      var left = area.left
++      if (bar == null) {
++        item.text("color")?.let {
++          canvas.drawCircle(left + 3.5f, middle, 3.5f, fill(color(it)))
++          left += 12
++        }
++      }
++      var right = area.right
++      if (!value.isNullOrEmpty()) {
++        val shown = clipped(value, paint(size, color("text"), strong = true), area.width() * 0.6f)
++        shown.draw(right, middle, Paint.Align.RIGHT)
++        right -= shown.width + 8
++      }
++      val ink = color(if (value == null) "text" else "label")
++      clipped(item.getString("text"), paint(size, ink, strong = value == null && item.optBoolean("strong")), right - left)
++        .draw(left, middle, Paint.Align.LEFT)
++
++      if (bar != null) {
++        val thickness = min(8f, row * 0.22f)
++        val track = RectF(area.left, start + row * 0.62f, area.right, start + row * 0.62f + thickness)
++        canvas.drawRoundRect(track, thickness / 2, thickness / 2, fill(color("track")))
++        if (bar > 0) {
++          val filled = RectF(track).apply { this.right = this.left + max(thickness, track.width() * bar) }
++          canvas.drawRoundRect(filled, thickness / 2, thickness / 2, fill(color(item.text("color"))))
++        }
++      }
++    }
++  }
++
++  private fun color(name: String?): Int = when (name) {
++    "text" -> if (dark) Color.WHITE else Color.BLACK
++    "label" -> Color.parseColor(if (dark) "#A0A5B1" else "#5F6470")
++    "grid", "track" -> Color.argb(64, 142, 142, 147)
++    else -> runCatching { Color.parseColor(name) }.getOrDefault(Color.GRAY)
++  }
++}
++
++private fun JSONObject.number(key: String, fallback: Float = 0f) = optDouble(key, fallback.toDouble()).toFloat()
++
++private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key)
++
++private fun JSONArray.number(index: Int) = optDouble(index, 0.0).toFloat()
++
++private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+diff --git a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetImageLoader.kt b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetImageLoader.kt
+index 3c08bc7..d083dbf 100644
+--- a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetImageLoader.kt
++++ b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetImageLoader.kt
+@@ -25,6 +25,9 @@ private const val MAX_WIDGET_IMAGE_PIXELS = 1_048_576L
+ private const val MAX_WIDGET_IMAGE_DIMENSION_PX = 2048
+ 
+ internal fun loadWidgetImage(context: Context, source: ImageSource, target: WidgetImageTarget): ImageProvider {
++  if (source.uri.startsWith(DRAWING_SCHEME)) {
++    return ImageProvider(drawWidgetDrawing(context, source.uri.removePrefix(DRAWING_SCHEME), target))
++  }
+   val uri = Uri.parse(source.uri)
+   return when (uri.scheme) {
+     null -> ImageProvider(resolveDrawableId(context, source.uri))
+diff --git a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
+index 7bb4cd5..3a58387 100644
+--- a/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
++++ b/node_modules/expo-widgets/android/src/main/java/expo/modules/widgets/WidgetInteractionAction.kt
+@@ -3,9 +3,15 @@ package expo.modules.widgets
+ import android.content.Context
+ import android.content.Intent
+ import android.net.Uri
++import android.util.Log
+ import androidx.glance.action.Action
+ import androidx.glance.appwidget.action.actionSendBroadcast
+ import androidx.glance.appwidget.action.actionStartActivity
++import androidx.work.Data
++import androidx.work.ExistingWorkPolicy
++import androidx.work.ListenableWorker
++import androidx.work.OneTimeWorkRequest
++import androidx.work.WorkManager
+ import expo.modules.widgets.notifications.ExpoWidgetsNotificationReceiver
+ 
+ internal const val WIDGET_INTERACTION_ACTION = "expo.modules.widgets.ACTION_WIDGET_INTERACTION"
+@@ -59,6 +65,20 @@ internal fun openUrlAction(url: String): Action {
+   return actionStartActivity(intent)
+ }
+ 
++/**
++ * Runs the app's background tasks right away, without opening the app. This takes the place of the run
++ * that expo-background-task had planned, and that library plans the next one when it's done.
++ */
++private fun runBackgroundTasksNow(context: Context) {
++  runCatching {
++    val worker = Class.forName("expo.modules.backgroundtask.BackgroundTaskWork").asSubclass(ListenableWorker::class.java)
++    val request = OneTimeWorkRequest.Builder(worker)
++      .setInputData(Data.Builder().putString("appScopeKey", context.packageName).build())
++      .build()
++    WorkManager.getInstance(context).enqueueUniqueWork("EXPO_BACKGROUND_WORKER", ExistingWorkPolicy.REPLACE, request)
++  }.onFailure { Log.w("ExpoWidgets", "Couldn't refresh the widget", it) }
++}
++
+ internal object WidgetsInteraction {
+   fun handle(context: Context, source: String, target: String) {
+     val layout = WidgetsLayoutRegistry.layout(context, source) ?: return
+@@ -72,5 +92,8 @@ internal object WidgetsInteraction {
+ 
+     WidgetsEvents.sendUserInteraction(source, target)
+     WidgetsUpdater.reload(context, source)
++    if (target == "refresh") {
++      runBackgroundTasksNow(context)
++    }
+   }
+ }
+diff --git a/node_modules/expo-widgets/ios/ExpoWidgets.podspec b/node_modules/expo-widgets/ios/ExpoWidgets.podspec
+index 06fafe3..dc525f3 100644
+--- a/node_modules/expo-widgets/ios/ExpoWidgets.podspec
++++ b/node_modules/expo-widgets/ios/ExpoWidgets.podspec
+@@ -46,17 +46,20 @@ Pod::Spec.new do |s|
+       echo "Preparing ExpoWidgets.bundle..."
+       source="${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgets.bundle"
+       registry_source="${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgetsLayoutRegistry.json"
++      refresh_source="${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgetsRefresh.js"
+       dest="${BUILT_PRODUCTS_DIR}/ExpoWidgets.bundle"
+       mkdir -p "${dest}"
+       echo "Copying ${source} to ${dest}"
+       cp "${source}" "${dest}"
+       echo "Copying ${registry_source} to ${dest}/ExpoWidgetsLayoutRegistry.json"
+       cp "${registry_source}" "${dest}/ExpoWidgetsLayoutRegistry.json"
++      cp "${refresh_source}" "${dest}/ExpoWidgetsRefresh.js"
+     },
+     :execution_position => :before_compile,
+     :input_files  => [
+       "${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgets.bundle",
+       "${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgetsLayoutRegistry.json",
++      "${PODS_TARGET_SRCROOT}/../bundle/build/ExpoWidgetsRefresh.js",
+     ]
+   }
+   # :always_out_of_date is only available in CocoaPods 1.13.0 and later
+diff --git a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+index 1730fff..3948014 100644
+--- a/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
++++ b/node_modules/expo-widgets/ios/Widgets/AppIntent.swift
+@@ -52,6 +52,12 @@ struct WidgetUserInteraction: AppIntent {
+       return .result()
+     }
+ 
++    if target == "refresh" {
++      await WidgetsRefresh.run(name: source, force: true)
++      WidgetCenter.shared.reloadTimelines(ofKind: source)
++      return .result()
++    }
++
+     guard let layout = WidgetsLayoutRegistry.layout(for: source) else {
+       return .result()
+     }
+diff --git a/node_modules/expo-widgets/ios/Widgets/DrawingView.swift b/node_modules/expo-widgets/ios/Widgets/DrawingView.swift
+new file mode 100644
+index 0000000..acdea75
+--- /dev/null
++++ b/node_modules/expo-widgets/ios/Widgets/DrawingView.swift
+@@ -0,0 +1,333 @@
++import ExpoModulesCore
++import ExpoUI
++import SwiftUI
++
++public final class DrawingProps: UIBaseViewProps {
++  /// A `Drawing` from src/widgets/drawing.ts, as JSON.
++  @Field var drawing: String = ""
++}
++
++/// Draws a chart that JavaScript has worked out, since no chart library runs inside a widget.
++public struct DrawingView: ExpoSwiftUI.View {
++  @ObservedObject public var props: DrawingProps
++  @Environment(\.colorScheme) private var colorScheme
++
++  public init(props: DrawingProps) {
++    self.props = props
++  }
++
++  public var body: some View {
++    let drawing = Drawing(json: props.drawing)
++    let dark = colorScheme == .dark
++    Canvas { context, size in
++      if let drawing {
++        DrawingPainter(context: context, size: size, inset: drawing.inset, dark: dark).draw(drawing.marks)
++      }
++    }
++  }
++}
++
++struct Drawing: Decodable {
++  let inset: [CGFloat]
++  let marks: [Mark]
++
++  init?(json: String) {
++    guard let drawing = try? JSONDecoder().decode(Drawing.self, from: Data(json.utf8)), drawing.inset.count == 4 else {
++      return nil
++    }
++    self = drawing
++  }
++
++  struct Mark: Decodable {
++    let op: String
++    let points: [CGFloat]?
++    let x: CGFloat?
++    let y: CGFloat?
++    let w: CGFloat?
++    let h: CGFloat?
++    let color: String?
++    let alpha: Double?
++    let width: CGFloat?
++    let dash: [CGFloat]?
++    let radius: CGFloat?
++    let text: String?
++    let size: CGFloat?
++    let align: Int?
++    let dx: CGFloat?
++    let dy: CGFloat?
++    let max: CGFloat?
++    let group: String?
++    let from: Double?
++    let to: Double?
++    let thickness: CGFloat?
++    let low: CGFloat?
++    let round: Bool?
++    let row: CGFloat?
++    let items: [Item]?
++  }
++
++  struct Item: Decodable {
++    let text: String
++    let value: String?
++    let color: String?
++    let bar: CGFloat?
++    let strong: Bool?
++  }
++}
++
++private struct DrawingPainter {
++  let context: GraphicsContext
++  let size: CGSize
++  let area: CGRect
++  let dark: Bool
++
++  init(context: GraphicsContext, size: CGSize, inset: [CGFloat], dark: Bool) {
++    self.context = context
++    self.size = size
++    self.dark = dark
++    area = CGRect(
++      x: inset[0],
++      y: inset[1],
++      width: Swift.max(1, size.width - inset[0] - inset[2]),
++      height: Swift.max(1, size.height - inset[1] - inset[3])
++    )
++  }
++
++  func draw(_ marks: [Drawing.Mark]) {
++    var taken: [String: CGRect] = [:]
++    for mark in marks {
++      switch mark.op {
++      case "line": line(mark)
++      case "area": context.fill(polygon(mark.points ?? []), with: .color(color(mark.color).opacity(mark.alpha ?? 1)))
++      case "rect": rect(mark)
++      case "text": label(mark, taken: &taken)
++      case "value": value(mark)
++      case "arc": arc(mark)
++      case "legend": legend(mark.items ?? [])
++      case "list": list(mark)
++      default: break
++      }
++    }
++  }
++
++  // MARK: - Shapes
++
++  private func points(_ flat: [CGFloat]) -> [CGPoint] {
++    stride(from: 0, to: flat.count - 1, by: 2).map {
++      CGPoint(x: area.minX + flat[$0] * area.width, y: area.minY + flat[$0 + 1] * area.height)
++    }
++  }
++
++  private func box(_ mark: Drawing.Mark) -> CGRect {
++    CGRect(
++      x: area.minX + (mark.x ?? 0) * area.width,
++      y: area.minY + (mark.y ?? 0) * area.height,
++      width: (mark.w ?? 1) * area.width,
++      height: (mark.h ?? 1) * area.height
++    )
++  }
++
++  private func polygon(_ flat: [CGFloat]) -> Path {
++    Path { path in
++      path.addLines(points(flat))
++      path.closeSubpath()
++    }
++  }
++
++  private func line(_ mark: Drawing.Mark) {
++    let line = points(mark.points ?? [])
++    let width = mark.width ?? 1
++    guard let first = line.first, let last = line.last else {
++      return
++    }
++    if line.count == 2, first == last {
++      context.fill(dot(at: first, diameter: width), with: .color(color(mark.color)))
++      return
++    }
++    let style = StrokeStyle(lineWidth: width, lineCap: mark.dash == nil ? .round : .butt, lineJoin: .round, dash: mark.dash ?? [])
++    context.stroke(Path { $0.addLines(line) }, with: .color(color(mark.color)), style: style)
++  }
++
++  private func rect(_ mark: Drawing.Mark) {
++    let box = box(mark)
++    let radius = Swift.min(mark.radius ?? 0, box.width / 3, box.height / 2)
++    context.fill(Path(roundedRect: box, cornerRadius: radius), with: .color(color(mark.color).opacity(mark.alpha ?? 1)))
++  }
++
++  private func arc(_ mark: Drawing.Mark) {
++    let box = box(mark)
++    let low = mark.low ?? 1
++    let radius = Swift.min(box.width / 2, box.height / (1 + low))
++    let width = radius * (mark.thickness ?? 1)
++    let center = CGPoint(x: box.midX, y: box.minY + (box.height - radius * (1 + low)) / 2 + radius)
++    let path = Path {
++      $0.addArc(
++        center: center,
++        radius: radius - width / 2,
++        startAngle: .radians(mark.from ?? 0),
++        endAngle: .radians(mark.to ?? 0),
++        clockwise: false
++      )
++    }
++    context.stroke(path, with: .color(color(mark.color)), style: StrokeStyle(lineWidth: width, lineCap: mark.round == true ? .round : .butt))
++    if let text = mark.text {
++      let shown = fitted(text, width: (radius - width) * 1.8, height: radius * 0.6, size: 30)
++      context.draw(shown, at: center, anchor: .center)
++    }
++  }
++
++  private func dot(at center: CGPoint, diameter: CGFloat) -> Path {
++    Path(ellipseIn: CGRect(x: center.x - diameter / 2, y: center.y - diameter / 2, width: diameter, height: diameter))
++  }
++
++  // MARK: - Text
++
++  private static let unlimited = CGSize(width: 10_000, height: 1000)
++
++  private func resolve(_ text: String, size: CGFloat, weight: Font.Weight = .regular, color: Color) -> GraphicsContext.ResolvedText {
++    context.resolve(Text(verbatim: text).font(.system(size: size, weight: weight)).foregroundColor(color))
++  }
++
++  private func width(of text: GraphicsContext.ResolvedText) -> CGFloat {
++    text.measure(in: Self.unlimited).width
++  }
++
++  /// One line of text, cut off with an ellipsis where it doesn't fit.
++  private func clipped(_ text: String, size: CGFloat, weight: Font.Weight = .regular, color: Color, width limit: CGFloat) -> GraphicsContext.ResolvedText {
++    let line = String(text.prefix(200)).replacingOccurrences(of: "\n", with: " ")
++    let whole = resolve(line, size: size, weight: weight, color: color)
++    if width(of: whole) <= limit {
++      return whole
++    }
++    var fits = 0
++    var tooLong = line.count
++    while tooLong - fits > 1 {
++      let middle = (fits + tooLong) / 2
++      if width(of: resolve(line.prefix(middle) + "…", size: size, weight: weight, color: color)) <= limit {
++        fits = middle
++      } else {
++        tooLong = middle
++      }
++    }
++    return resolve(line.prefix(fits) + "…", size: size, weight: weight, color: color)
++  }
++
++  /// Text as large as the space allows.
++  private func fitted(_ text: String, width limit: CGFloat, height: CGFloat, size: CGFloat, color ink: Color? = nil) -> GraphicsContext.ResolvedText {
++    let ink = ink ?? color("text")
++    let wanted = Swift.max(8, Swift.min(size, height * 0.84))
++    let natural = width(of: resolve(text, size: wanted, weight: .bold, color: ink))
++    let scaled = natural > limit ? Swift.max(8, wanted * limit / natural) : wanted
++    return clipped(text, size: scaled, weight: .bold, color: ink, width: limit + 1)
++  }
++
++  private func label(_ mark: Drawing.Mark, taken: inout [String: CGRect]) {
++    let limit = (mark.max ?? 1) * area.width
++    let text = clipped(mark.text ?? "", size: mark.size ?? 10, color: color(mark.color), width: mark.max == nil ? Self.unlimited.width : limit)
++    let measured = text.measure(in: Self.unlimited)
++    let anchor = CGPoint(
++      x: area.minX + (mark.x ?? 0) * area.width + (mark.dx ?? 0),
++      y: area.minY + (mark.y ?? 0) * area.height + (mark.dy ?? 0)
++    )
++    let align = mark.align ?? 0
++    let left = anchor.x - (align == 0 ? measured.width / 2 : align > 0 ? measured.width : 0)
++    let frame = CGRect(
++      x: Swift.max(0, Swift.min(left, size.width - measured.width)),
++      y: Swift.max(0, Swift.min(anchor.y - measured.height / 2, size.height - measured.height)),
++      width: measured.width,
++      height: measured.height
++    )
++    if let group = mark.group {
++      if let last = taken[group], last.intersects(frame.insetBy(dx: -5, dy: 0)) {
++        return
++      }
++      taken[group] = frame
++    }
++    context.draw(text, at: frame.origin, anchor: .topLeading)
++  }
++
++  private func value(_ mark: Drawing.Mark) {
++    let box = box(mark)
++    let text = fitted(mark.text ?? "", width: box.width, height: box.height, size: mark.size ?? 40, color: color(mark.color))
++    context.draw(text, at: CGPoint(x: box.minX, y: box.midY), anchor: .leading)
++  }
++
++  private func legend(_ items: [Drawing.Item]) {
++    let middle = size.height - 7
++    var x: CGFloat = 0
++    for item in items {
++      let room = size.width - x - 11
++      if room < 26 {
++        return
++      }
++      let text = clipped(item.text, size: 10, color: color("label"), width: room)
++      context.fill(dot(at: CGPoint(x: x + 3.5, y: middle), diameter: 7), with: .color(color(item.color)))
++      context.draw(text, at: CGPoint(x: x + 11, y: middle), anchor: .leading)
++      x += 11 + width(of: text) + 10
++    }
++  }
++
++  private func list(_ mark: Drawing.Mark) {
++    let items = mark.items ?? []
++    let top = area.minY + (mark.y ?? 0) * area.height
++    let least = mark.row ?? 18
++    let room = area.maxY - top
++    let count = Swift.min(items.count, Swift.max(1, Int((room + 2) / least)))
++    guard count > 0 else {
++      return
++    }
++    let height = Swift.min(least * 1.6, room / CGFloat(count))
++    for (index, item) in items.prefix(count).enumerated() {
++      let y = top + CGFloat(index) * height
++      let middle = y + height * (item.bar == nil ? 0.5 : 0.34)
++      let textSize: CGFloat = height > 24 && item.bar == nil ? 13 : 11
++      var left = area.minX
++      if let tint = item.color, item.bar == nil {
++        context.fill(dot(at: CGPoint(x: left + 3.5, y: middle), diameter: 7), with: .color(color(tint)))
++        left += 12
++      }
++      var right = area.maxX
++      if let value = item.value, !value.isEmpty {
++        let shown = clipped(value, size: textSize, weight: .semibold, color: color("text"), width: area.width * 0.6)
++        context.draw(shown, at: CGPoint(x: right, y: middle), anchor: .trailing)
++        right -= width(of: shown) + 8
++      }
++      let ink = color(item.value == nil ? "text" : "label")
++      let text = clipped(item.text, size: textSize, weight: item.value == nil && item.strong == true ? .semibold : .regular, color: ink, width: right - left)
++      context.draw(text, at: CGPoint(x: left, y: middle), anchor: .leading)
++
++      if let bar = item.bar {
++        let thickness = Swift.min(8, height * 0.22)
++        let track = CGRect(x: area.minX, y: y + height * 0.62, width: area.width, height: thickness)
++        context.fill(Path(roundedRect: track, cornerRadius: thickness / 2), with: .color(color("track")))
++        if bar > 0 {
++          let filled = CGRect(x: track.minX, y: track.minY, width: Swift.max(thickness, track.width * bar), height: thickness)
++          context.fill(Path(roundedRect: filled, cornerRadius: thickness / 2), with: .color(color(item.color)))
++        }
++      }
++    }
++  }
++
++  // MARK: - Colors
++
++  private func color(_ name: String?) -> Color {
++    switch name {
++    case "text": return dark ? .white : .black
++    case "label": return hex(dark ? 0xA0A5B1 : 0x5F6470)
++    case "grid", "track": return Color.gray.opacity(0.25)
++    default:
++      guard let name, name.hasPrefix("#"), let value = UInt32(name.dropFirst(), radix: 16) else {
++        return .gray
++      }
++      return hex(value)
++    }
++  }
++
++  private func hex(_ value: UInt32) -> Color {
++    Color(
++      red: Double((value >> 16) & 0xFF) / 255,
++      green: Double((value >> 8) & 0xFF) / 255,
++      blue: Double(value & 0xFF) / 255
++    )
++  }
++}
+diff --git a/node_modules/expo-widgets/ios/Widgets/ViewRenderer.swift b/node_modules/expo-widgets/ios/Widgets/ViewRenderer.swift
+index 68e376f..8d4dfb3 100644
+--- a/node_modules/expo-widgets/ios/Widgets/ViewRenderer.swift
++++ b/node_modules/expo-widgets/ios/Widgets/ViewRenderer.swift
+@@ -56,6 +56,8 @@ struct WidgetsViewRenderer {
+       return renderWithModifiers(UnevenRoundedRectangleView.self, UnevenRoundedRectangleViewProps.self)
+     case "GaugeView":
+       return renderWithModifiers(GaugeView.self, GaugeProps.self)
++    case "DrawingView":
++      return renderWithModifiers(DrawingView.self, DrawingProps.self)
+     case "ChartView":
+       return renderWithModifiers(ChartView.self, ChartProps.self)
+     case "Button":
+diff --git a/node_modules/expo-widgets/ios/Widgets/WidgetsRefresh.swift b/node_modules/expo-widgets/ios/Widgets/WidgetsRefresh.swift
+new file mode 100644
+index 0000000..ca89be1
+--- /dev/null
++++ b/node_modules/expo-widgets/ios/Widgets/WidgetsRefresh.swift
+@@ -0,0 +1,244 @@
++import Foundation
++import JavaScriptCore
++import Security
++
++/// Lets a widget read fresh values by itself. iOS rarely starts the app in the background, but it asks
++/// widgets for a new timeline through the whole day, and that's when this runs.
++/// The work is done by src/widgets/extension/refresh.ts, bundled as ExpoWidgetsRefresh.js.
++public enum WidgetsRefresh {
++  /// How long until the widget asks for new values. iOS may take longer.
++  public static let interval: TimeInterval = 15 * 60
++
++  /// Values younger than this are shown as they are, because one refresh covers every widget on the screen.
++  private static let freshFor: TimeInterval = 2 * 60
++  private static let statusKey = "__expo_widgets_refresh_status"
++
++  /// Updates the stored timeline of the widget `name`. Keeps the old values if that fails.
++  public static func run(name: String, force: Bool = false) async {
++    await WidgetsRefreshQueue.shared.run(name: name, force: force)
++  }
++
++  // MARK: - What to read
++
++  /// The configuration holds credentials, so it's kept in a part of the Keychain that the app shares with its widgets.
++  static func setConfiguration(_ configuration: String) {
++    let data = Data(configuration.utf8)
++    let query = keychainQuery()
++    var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
++    if status == errSecItemNotFound {
++      var item = query
++      item[kSecValueData as String] = data
++      // Widgets also refresh while the device is locked.
++      item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
++      status = SecItemAdd(item as CFDictionary, nil)
++    }
++    if status != errSecSuccess {
++      saveStatus(problem: "The widget can't read its settings (Keychain error \(status)).")
++    }
++  }
++
++  fileprivate static func configuration() -> String? {
++    var query = keychainQuery()
++    query[kSecReturnData as String] = true
++    var result: CFTypeRef?
++    guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
++      return nil
++    }
++    return String(data: data, encoding: .utf8)
++  }
++
++  private static func keychainQuery() -> [String: Any] {
++    var query: [String: Any] = [
++      kSecClass as String: kSecClassGenericPassword,
++      kSecAttrService as String: "ExpoWidgetsRefresh",
++      kSecAttrAccount as String: "configuration"
++    ]
++    if let group = WidgetsStorage.appGroupIdentifier {
++      query[kSecAttrAccessGroup as String] = group
++    }
++    return query
++  }
++
++  // MARK: - How it went
++
++  static func status() -> [String: Any]? {
++    WidgetsStorage.getDictionary(forKey: statusKey)
++  }
++
++  private static func saveStatus(problem: String?) {
++    var status: [String: Any] = ["at": milliseconds()]
++    if let problem {
++      status["problem"] = problem
++    }
++    WidgetsStorage.set(status, forKey: statusKey)
++  }
++
++  // MARK: - One refresh
++
++  fileprivate static func refresh(name: String, force: Bool) async {
++    let key = "__expo_widgets_\(name)_timeline"
++    let before = WidgetsStorage.getArray(forKey: key)?.first as? [String: Any]
++    let shownAt = before?["timestamp"] as? Int ?? 0
++    let triedAt = status()?["at"] as? Int ?? 0
++    let age = Double(milliseconds() - Swift.max(shownAt, triedAt)) / 1000
++    if !force && age >= 0 && age < freshFor {
++      return
++    }
++    // There's nothing to read until the app has run once.
++    guard let configuration = configuration(), let script = script() else {
++      return
++    }
++
++    let previous = (before?["props"] as? [String: Any])?["data"] as? String ?? ""
++    let outcome = await WidgetsRefreshRun().start(script: script, configuration: configuration, previous: previous)
++    saveStatus(problem: outcome.problem)
++
++    // The app may have saved newer values in the meantime.
++    let current = WidgetsStorage.getArray(forKey: key)?.first as? [String: Any]
++    guard let data = outcome.data, current?["timestamp"] as? Int ?? 0 == shownAt else {
++      return
++    }
++    WidgetsStorage.set([["timestamp": milliseconds(), "props": ["data": data]]], forKey: key)
++  }
++
++  private static func script() -> String? {
++    guard let url = Bundle.main.url(forResource: "ExpoWidgets", withExtension: "bundle"),
++          let file = Bundle(url: url)?.url(forResource: "ExpoWidgetsRefresh", withExtension: "js") else {
++      return nil
++    }
++    return try? String(contentsOf: file, encoding: .utf8)
++  }
++
++  private static func milliseconds() -> Int {
++    Int(Date().timeIntervalSince1970 * 1000)
++  }
++}
++
++/// Widgets on the same screen ask for their timelines at the same time, and share one refresh.
++private actor WidgetsRefreshQueue {
++  static let shared = WidgetsRefreshQueue()
++  private var running: Task<Void, Never>?
++
++  func run(name: String, force: Bool) async {
++    if let running {
++      await running.value
++      return
++    }
++    let task = Task { await WidgetsRefresh.refresh(name: name, force: force) }
++    running = task
++    await task.value
++    running = nil
++  }
++}
++
++private struct WidgetsRefreshOutcome {
++  var data: String?
++  var problem: String?
++}
++
++/// Runs the refresh script once. JavaScript is only ever touched on `queue`.
++private final class WidgetsRefreshRun: @unchecked Sendable {
++  private struct Request: Decodable {
++    let method: String
++    let url: String
++    let headers: [String: String]
++    let body: String?
++  }
++
++  /// iOS ends a widget's refresh after about 30 seconds.
++  private static let limit: TimeInterval = 25
++
++  private let queue = DispatchQueue(label: "expo.widgets.refresh")
++  private let session: URLSession = {
++    let configuration = URLSessionConfiguration.ephemeral
++    configuration.timeoutIntervalForRequest = 10
++    configuration.httpShouldSetCookies = false
++    configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
++    return URLSession(configuration: configuration)
++  }()
++  private var context: JSContext?
++  private var finish: ((WidgetsRefreshOutcome) -> Void)?
++
++  func start(script: String, configuration: String, previous: String) async -> WidgetsRefreshOutcome {
++    await withCheckedContinuation { continuation in
++      queue.async {
++        self.finish = { continuation.resume(returning: $0) }
++        self.queue.asyncAfter(deadline: .now() + Self.limit) {
++          self.end(WidgetsRefreshOutcome(problem: "Grafana took too long to answer."))
++        }
++        self.evaluate(script: script, configuration: configuration, previous: previous)
++      }
++    }
++  }
++
++  private func evaluate(script: String, configuration: String, previous: String) {
++    guard let context = JSContext() else {
++      end(WidgetsRefreshOutcome(problem: "The widget couldn't start its refresh."))
++      return
++    }
++    self.context = context
++    context.exceptionHandler = { [weak self] _, exception in
++      self?.end(WidgetsRefreshOutcome(problem: exception?.toString() ?? "The refresh failed."))
++    }
++
++    let send: @convention(block) (String, JSValue) -> Void = { [weak self] request, done in
++      self?.send(request, done: done)
++    }
++    let done: @convention(block) (JSValue, JSValue) -> Void = { [weak self] data, problem in
++      self?.end(WidgetsRefreshOutcome(
++        data: data.isString ? data.toString() : nil,
++        problem: problem.isString ? problem.toString() : nil
++      ))
++    }
++    context.setObject(send, forKeyedSubscript: "__send" as NSString)
++    context.evaluateScript(script)
++    context.objectForKeyedSubscript("refreshWidgets")?.call(withArguments: [configuration, previous, unsafeBitCast(done, to: AnyObject.self)])
++  }
++
++  private func send(_ json: String, done: JSValue) {
++    guard let request = try? JSONDecoder().decode(Request.self, from: Data(json.utf8)), let url = URL(string: request.url) else {
++      // JavaScript may not be called back before the call that led here has returned.
++      queue.async { done.call(withArguments: ["Invalid address", 0, "", ""]) }
++      return
++    }
++    var urlRequest = URLRequest(url: url)
++    urlRequest.httpMethod = request.method
++    urlRequest.httpBody = request.body.map { Data($0.utf8) }
++    request.headers.forEach { urlRequest.setValue($0.value, forHTTPHeaderField: $0.key) }
++
++    session.dataTask(with: urlRequest) { [weak self] data, response, error in
++      guard let self else {
++        return
++      }
++      self.queue.async {
++        // Nothing is left to call once the refresh has ended.
++        guard self.context != nil else {
++          return
++        }
++        if let error {
++          let timedOut = (error as? URLError)?.code == .timedOut
++          done.call(withArguments: [timedOut ? "timeout" : error.localizedDescription, 0, "", ""])
++          return
++        }
++        let http = response as? HTTPURLResponse
++        done.call(withArguments: [
++          NSNull(),
++          http?.statusCode ?? 0,
++          http?.value(forHTTPHeaderField: "Content-Type") ?? "",
++          String(decoding: data ?? Data(), as: UTF8.self)
++        ])
++      }
++    }.resume()
++  }
++
++  private func end(_ outcome: WidgetsRefreshOutcome) {
++    guard let finish else {
++      return
++    }
++    self.finish = nil
++    session.invalidateAndCancel()
++    finish(outcome)
++    // The script may still be on the stack.
++    queue.async { self.context = nil }
++  }
++}
+diff --git a/node_modules/expo-widgets/ios/WidgetsModule.swift b/node_modules/expo-widgets/ios/WidgetsModule.swift
+index 285136b..33dc084 100644
+--- a/node_modules/expo-widgets/ios/WidgetsModule.swift
++++ b/node_modules/expo-widgets/ios/WidgetsModule.swift
+@@ -63,6 +63,14 @@ public final class WidgetsModule: Module {
+       WidgetCenter.shared.reloadAllTimelines()
+     }
+ 
++    Function("setRefreshConfiguration") { (configuration: String) in
++      WidgetsRefresh.setConfiguration(configuration)
++    }
++
++    Function("getRefreshStatus") { () -> [String: Any]? in
++      WidgetsRefresh.status()
++    }
++
+     Class("Widget", WidgetObject.self) {
+       Constructor { (name: String, layout: String, initialProps: [String: Any]?) in
+         WidgetObject(name: name, layout: layout, initialProps: initialProps)
 diff --git a/node_modules/expo-widgets/ios/WidgetsStorage.swift b/node_modules/expo-widgets/ios/WidgetsStorage.swift
 index 86f9d6c..ee43fc0 100644
 --- a/node_modules/expo-widgets/ios/WidgetsStorage.swift
@@ -45,3 +1066,48 @@ index 86f9d6c..ee43fc0 100644
 +    return entitlements["com.apple.security.application-groups"] as? [String] ?? []
 +  }
  }
+diff --git a/node_modules/expo-widgets/plugin/build/ios/withWidgetSourceFiles.js b/node_modules/expo-widgets/plugin/build/ios/withWidgetSourceFiles.js
+index a43f48f..2938798 100644
+--- a/node_modules/expo-widgets/plugin/build/ios/withWidgetSourceFiles.js
++++ b/node_modules/expo-widgets/plugin/build/ios/withWidgetSourceFiles.js
+@@ -207,7 +207,7 @@ const createInfoPlist = (groupIdentifier, targetPath, marketingVersion, bundleVe
+     const infoPlistPath = `${targetPath}/Info.plist`;
+     if (existingInfoPlist) {
+         const parsedInfoPlist = _plist().default.parse(existingInfoPlist);
+-        if (parsedInfoPlist.NSExtension?.NSExtensionPointIdentifier === 'com.apple.widgetkit-extension' && parsedInfoPlist.ExpoWidgetsAppGroupIdentifier === groupIdentifier && parsedInfoPlist.CFBundleShortVersionString === marketingVersion && parsedInfoPlist.CFBundleVersion === bundleVersion) {
++        if (parsedInfoPlist.NSExtension?.NSExtensionPointIdentifier === 'com.apple.widgetkit-extension' && parsedInfoPlist.NSAppTransportSecurity && parsedInfoPlist.ExpoWidgetsAppGroupIdentifier === groupIdentifier && parsedInfoPlist.CFBundleShortVersionString === marketingVersion && parsedInfoPlist.CFBundleVersion === bundleVersion) {
+             _fs().writeFileSync(infoPlistPath, existingInfoPlist);
+             return infoPlistPath;
+         }
+@@ -379,8 +379,9 @@ struct ${widget.name}TimelineProvider: AppIntentTimelineProvider {
+   }
+ 
+   func timeline(for configuration: ${widget.name}ConfigurationAppIntent, in context: Context) async -> Timeline<${widget.name}TimelineEntry> {
++    await WidgetsRefresh.run(name: "${widget.name}")
+     let entries = self.parseTimeline(configuration: configuration)
+-    let timeline = Timeline<${widget.name}TimelineEntry>(entries: entries, policy: .atEnd)
++    let timeline = Timeline<${widget.name}TimelineEntry>(entries: entries, policy: .after(Date().addingTimeInterval(WidgetsRefresh.interval)))
+     return timeline
+   }
+   
+@@ -466,6 +467,11 @@ const infoPlist = (groupIdentifier, marketingVersion, bundleVersion)=>`<?xml ver
+ 		<key>NSExtensionPointIdentifier</key>
+ 		<string>com.apple.widgetkit-extension</string>
+ 	</dict>
++	<key>NSAppTransportSecurity</key>
++	<dict>
++		<key>NSAllowsArbitraryLoads</key>
++		<true/>
++	</dict>
+   <key>ExpoWidgetsAppGroupIdentifier</key>
+   <string>${groupIdentifier}</string>
+ 	<key>CFBundleShortVersionString</key>
+diff --git a/node_modules/expo-widgets/scripts/xcode-build-bundle.sh b/node_modules/expo-widgets/scripts/xcode-build-bundle.sh
+index d738c67..04bf1bb 100755
+--- a/node_modules/expo-widgets/scripts/xcode-build-bundle.sh
++++ b/node_modules/expo-widgets/scripts/xcode-build-bundle.sh
+@@ -22,3 +22,4 @@ cd "$PROJECT_ROOT" || exit
+ 
+ "${EXPO_WIDGETS_PACKAGE_DIR}/scripts/with-node.sh" "${EXPO_WIDGETS_PACKAGE_DIR}/scripts/build-bundle.mjs" "$PROJECT_ROOT"
+ "${EXPO_WIDGETS_PACKAGE_DIR}/scripts/with-node.sh" "${EXPO_WIDGETS_PACKAGE_DIR}/scripts/build-layout-registry.mjs" "$PROJECT_ROOT" "ios"
++"${EXPO_WIDGETS_PACKAGE_DIR}/scripts/with-node.sh" "$PROJECT_ROOT/scripts/build-widget-refresh.mjs" "${EXPO_WIDGETS_PACKAGE_DIR}/bundle/build/ExpoWidgetsRefresh.js"

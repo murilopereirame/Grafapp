@@ -1,4 +1,5 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { Platform } from 'react-native';
 
 import { SECTIONS } from '@/components/sections';
 import { useAlertRules } from '@/lib/queries';
@@ -10,7 +11,9 @@ export default function TabsLayout() {
   const theme = useTheme();
   const firing = useAlertRules().data?.filter((r) => r.state === 'firing').length;
   return (
-    <NativeTabs sidebarAdaptable minimizeBehavior="onScrollDown" tintColor={theme.accent} indicatorColor={theme.accentSoft} backBehavior="initialRoute">
+    <NativeTabs sidebarAdaptable minimizeBehavior="onScrollDown" tintColor={theme.accent} backBehavior="initialRoute"
+      // The selected icon sits on Material's secondary container, which can be dark even in light mode.
+      iconColor={Platform.OS === 'android' ? { default: theme.textMuted, selected: theme.onAccentSoft } : undefined}>
       {SECTIONS.map(({ name, title, icon }) => (
         <NativeTabs.Trigger key={name} name={name}>
           <NativeTabs.Trigger.Label>{title}</NativeTabs.Trigger.Label>
